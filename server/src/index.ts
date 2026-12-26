@@ -2,7 +2,7 @@ import http from 'http';
 import crypto from 'crypto';
 import express, { type Request, type Response, type NextFunction } from 'express';
 import cors from 'cors';
-import { Server } from '@colyseus/core';
+import { Server, matchMaker } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { db } from './data/database';
 import {
@@ -30,9 +30,21 @@ import {
 
 const PORT = Number(process.env.PORT || 2567);
 const CORS_ORIGIN = process.env.CORS_ORIGIN || '*';
+const parsedOrigins =
+  CORS_ORIGIN === '*'
+    ? true
+    : CORS_ORIGIN.split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
 
 const app = express();
-app.use(cors({ origin: CORS_ORIGIN === '*' ? true : CORS_ORIGIN.split(',') }));
+const corsOptions: cors.CorsOptions = {
+  origin: parsedOrigins,
+  methods: ['GET', 'POST', 'PATCH', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+};
+app.use(cors(corsOptions));
+app.options('*', cors(corsOptions));
 app.use(express.json({ limit: '64kb' }));
 
 // Lightweight IP rate limiter for REST endpoints
@@ -75,6 +87,32 @@ app.get('/health', (_req, res) => {
   });
 });
 
+// Public aggregate room telemetry (never exposes private room codes)
+app.get('/api/rooms/status', async (_req, res) => {
+  try {
+    const rooms = await matchMaker.query({ name: 'battle_royale' });
+    let publicRooms = 0;
+    let privateRooms = 0;
+    let totalPlayers = 0;
+    for (const r of rooms) {
+      totalPlayers += Number(r.clients || 0);
+      if (r.private || r.metadata?.isPrivate) privateRooms += 1;
+      else publicRooms += 1;
+    }
+    res.json({
+      ok: true,
+      publicRooms,
+      privateRooms,
+      totalRooms: rooms.length,
+      totalPlayers,
+      uptimeSec: Math.round(process.uptime()),
+    });
+  } catch (err) {
+    console.error('[ROOMS STATUS ERROR]', err);
+    res.status(500).json({ ok: false, error: 'Unable to read room status.' });
+  }
+});
+
 // Canonical server map progression catalog
 app.get('/api/maps', (req, res) => {
   const auth = req.headers.authorization || '';
@@ -96,15 +134,79 @@ app.get('/api/maps', (req, res) => {
   });
 });
 
-// Room code lookup
-app.get('/api/rooms/by-code/:code', (req, res) => {
+// Room code lookup with live Colyseus matchMaker validation
+app.get('/api/rooms/by-code/:code', async (req, res) => {
   const code = String(req.params.code || '').trim().toUpperCase();
-  const roomId = roomCodeManager.getRoomId(code);
-  if (!roomId) {
-    res.status(404).json({ ok: false, message: `No active room found for code "${code}".` });
+  if (!roomCodeManager.isValidFormat(code)) {
+    res.status(400).json({
+      ok: false,
+      code: 'INVALID_CODE',
+      message: 'Invalid room code format. Enter a 6-character code (letters A–Z, digits 2–9).',
+    });
     return;
   }
-  res.json({ ok: true, code, roomId });
+
+  const roomId = roomCodeManager.getRoomId(code);
+  if (!roomId) {
+    console.log(`[Matchmaking] Room code lookup miss: ${code}`);
+    res.status(404).json({
+      ok: false,
+      code: 'NOT_FOUND',
+      message: `Room code "${code}" was not found or has expired.`,
+    });
+    return;
+  }
+
+  try {
+    const matches = await matchMaker.query({ roomId });
+    const listing = matches[0];
+    if (!listing) {
+      roomCodeManager.release(roomId);
+      console.log(`[Matchmaking] Cleaned stale room code mapping: ${code} -> ${roomId}`);
+      res.status(404).json({
+        ok: false,
+        code: 'EXPIRED',
+        message: `Room "${code}" is no longer active.`,
+      });
+      return;
+    }
+
+    const phase = String(listing.metadata?.phase || 'waiting');
+    if (phase !== 'waiting') {
+      res.status(409).json({
+        ok: false,
+        code: 'STARTED',
+        message: `Match in room "${code}" has already started.`,
+      });
+      return;
+    }
+
+    if (listing.locked || listing.clients >= listing.maxClients) {
+      res.status(409).json({
+        ok: false,
+        code: 'ROOM_FULL',
+        message: `Room "${code}" is full (${listing.clients}/${listing.maxClients}).`,
+      });
+      return;
+    }
+
+    res.json({
+      ok: true,
+      code,
+      roomId,
+      players: listing.clients,
+      maxPlayers: listing.maxClients,
+      mapId: listing.metadata?.mapId || 'green-valley',
+      isPrivate: Boolean(listing.metadata?.isPrivate),
+    });
+  } catch (err) {
+    console.error(`[Matchmaking] Lookup error for code ${code}:`, err);
+    res.status(500).json({
+      ok: false,
+      code: 'SERVER_ERROR',
+      message: 'Server failed to verify that room code. Please try again.',
+    });
+  }
 });
 
 // === Zero-Login Anonymous Player Sessions (NO email, NO password, NO login) ===
@@ -264,9 +366,24 @@ const gameServer = new Server({
 
 gameServer.define('battle_royale', BattleRoyaleRoom).filterBy(['isPrivate']);
 
-httpServer.listen(PORT, () => {
+httpServer.listen(PORT, '0.0.0.0', () => {
   console.log(`=======================================================`);
-  console.log(` BATTLE ROYALE Server (Phases 4–12) listening on :${PORT}`);
+  console.log(` BATTLE ROYALE Server (Phases 4–12) listening on 0.0.0.0:${PORT}`);
   console.log(` Health : http://localhost:${PORT}/health`);
+  console.log(` Status : http://localhost:${PORT}/api/rooms/status`);
+  console.log(` CORS   : ${Array.isArray(parsedOrigins) ? parsedOrigins.join(', ') : '*'}`);
   console.log(`=======================================================`);
 });
+
+const shutdown = async (signal: string) => {
+  console.log(`[Server] Received ${signal}, shutting down gracefully...`);
+  try {
+    await gameServer.gracefullyShutdown(false);
+  } catch {
+    // ignore shutdown errors
+  }
+  httpServer.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 3000).unref();
+};
+process.on('SIGTERM', () => void shutdown('SIGTERM'));
+process.on('SIGINT', () => void shutdown('SIGINT'));

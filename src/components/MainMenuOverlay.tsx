@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import { CHARACTER_MAP } from '../game/characters/characterData';
+import { isMapUnlocked } from '../game/maps/mapConfig';
 import { multiplayerClient } from '../multiplayer/ColyseusClient';
 import { useGameStore } from '../store/useGameStore';
+import { useMapStore } from '../store/useMapStore';
+import { useSessionStore } from '../store/useSessionStore';
 import { HowToPlayModal } from './HowToPlayModal';
 import {
   IconMap,
@@ -15,12 +18,16 @@ export function MainMenuOverlay() {
   const setSettingsOpen = useGameStore((s) => s.setSettingsOpen);
   const selectedCharacterId = useGameStore((s) => s.selectedCharacterId);
   const playerName = useGameStore((s) => s.playerName);
+  const authToken = useSessionStore((s) => s.token);
+  const profile = useSessionStore((s) => s.profile);
+  const selectedMapId = useMapStore((s) => s.selectedMapId);
   const selectedChar = CHARACTER_MAP[selectedCharacterId];
   const [howToOpen, setHowToOpen] = useState(false);
 
   const handleCreatePrivate = async () => {
+    const safeMap = isMapUnlocked(selectedMapId, profile?.level ?? 1) ? selectedMapId : 'green-valley';
     setScreen('lobby');
-    await multiplayerClient.createPrivateRoom(playerName, selectedCharacterId);
+    await multiplayerClient.createPrivateRoom(playerName, selectedCharacterId, authToken, safeMap);
   };
 
   return (

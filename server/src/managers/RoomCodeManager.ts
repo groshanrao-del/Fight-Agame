@@ -1,21 +1,28 @@
+import crypto from 'crypto';
+
 /**
- * Generates unique 6-character uppercase room codes and maps them to Colyseus roomIds
- * so players can create & join private matches cleanly.
+ * Generates unique, cryptographically secure 6-character uppercase room codes
+ * and maps them to active Colyseus roomIds for private room discovery.
  */
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const CODE_PATTERN = /^[A-Z2-9]{4,8}$/;
 
 class RoomCodeManager {
   private codeToRoomId = new Map<string, string>();
   private roomIdToCode = new Map<string, string>();
 
+  public isValidFormat(code: string): boolean {
+    return CODE_PATTERN.test(code.trim().toUpperCase());
+  }
+
   public generateCode(roomId: string): string {
     const existing = this.roomIdToCode.get(roomId);
     if (existing) return existing;
 
-    for (let attempt = 0; attempt < 200; attempt++) {
+    for (let attempt = 0; attempt < 250; attempt++) {
       let code = '';
       for (let i = 0; i < 6; i++) {
-        code += ALPHABET[Math.floor(Math.random() * ALPHABET.length)];
+        code += ALPHABET[crypto.randomInt(0, ALPHABET.length)];
       }
       if (!this.codeToRoomId.has(code)) {
         this.codeToRoomId.set(code, roomId);
@@ -24,7 +31,11 @@ class RoomCodeManager {
       }
     }
 
-    const fallback = roomId.slice(0, 6).toUpperCase();
+    // Ultra-rare fallback: append random bytes until unique
+    let fallback = '';
+    do {
+      fallback = crypto.randomBytes(4).toString('hex').slice(0, 6).toUpperCase().replace(/[01IO]/g, 'X');
+    } while (this.codeToRoomId.has(fallback));
     this.codeToRoomId.set(fallback, roomId);
     this.roomIdToCode.set(roomId, fallback);
     return fallback;

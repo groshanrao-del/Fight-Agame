@@ -4,6 +4,7 @@ import { CHARACTERS, CHARACTER_MAP } from '../game/characters/characterData';
 import { MAP_DEFINITION_MAP, isMapUnlocked } from '../game/maps/mapConfig';
 import type { CharacterId } from '../game/types';
 import { multiplayerClient } from '../multiplayer/ColyseusClient';
+import { checkServerHealth, type ServerHealthResult } from '../multiplayer/serverConfig';
 import { useMultiplayerStore } from '../multiplayer/useMultiplayerStore';
 import { useSessionStore } from '../store/useSessionStore';
 import { useGameStore } from '../store/useGameStore';
@@ -29,6 +30,17 @@ export function LobbyPage() {
   const roomMapDef = MAP_DEFINITION_MAP[mp.mapId] ?? MAP_DEFINITION_MAP['green-valley'];
   const [joinCode, setJoinCode] = useState('');
   const [copied, setCopied] = useState(false);
+  const [health, setHealth] = useState<ServerHealthResult>({ state: 'checking' });
+
+  const refreshHealth = async () => {
+    setHealth({ state: 'checking' });
+    const res = await checkServerHealth(4000);
+    setHealth(res);
+  };
+
+  useEffect(() => {
+    void refreshHealth();
+  }, []);
 
   const inRoom = mp.status === 'connected' && Boolean(mp.roomId);
   const me = mp.players.find((p) => p.sessionId === mp.mySessionId) ?? null;
@@ -165,8 +177,32 @@ export function LobbyPage() {
               <span className="eyebrow">COLYSEUS MULTIPLAYER · 2–5 PLAYERS</span>
               <h2>Play Online</h2>
               <p className="lobby-desc">
-                Connected to <code>{multiplayerClient.getServerUrl()}</code>. Join public matchmaking, create a private room with a shareable code, or enter a friend&apos;s code.
+                Server: <code>{multiplayerClient.getServerUrl()}</code>{' '}
+                <strong
+                  style={{
+                    color:
+                      health.state === 'online'
+                        ? '#5ef2b1'
+                        : health.state === 'checking'
+                          ? '#ffd866'
+                          : '#ff8a96',
+                  }}
+                >
+                  [{health.state.toUpperCase()}
+                  {health.state === 'online' && health.latencyMs ? ` ${health.latencyMs}ms` : ''}]
+                </strong>{' '}
+                {health.state !== 'checking' && health.state !== 'online' && (
+                  <button type="button" className="mini-action-btn" onClick={() => void refreshHealth()}>
+                    RETRY
+                  </button>
+                )}
               </p>
+
+              {health.state !== 'online' && health.state !== 'checking' && health.message && (
+                <div className="lobby-error" role="status" style={{ marginBottom: 12 }}>
+                  {health.message}
+                </div>
+              )}
 
               <div className="lobby-cta-stack">
                 <button
@@ -213,7 +249,7 @@ export function LobbyPage() {
                   className="btn btn--cyan"
                   disabled={mp.status === 'connecting' || joinCode.trim().length < 4}
                   onClick={() =>
-                    multiplayerClient.joinByRoomCode(joinCode, playerName, selectedCharacterId)
+                    multiplayerClient.joinByRoomCode(joinCode, playerName, selectedCharacterId, authToken)
                   }
                 >
                   JOIN

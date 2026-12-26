@@ -12,15 +12,20 @@ import type {
   SyncedSupplyItem,
   SyncedVehicle,
 } from './NetworkTypes';
+import { ANON_TOKEN_KEY } from '../store/useSessionStore';
+import {
+  IS_MULTIPLAYER_UNCONFIGURED,
+  MULTIPLAYER_HTTP_URL,
+  MULTIPLAYER_WS_URL,
+  checkServerHealth,
+  formatMultiplayerError,
+  withTimeout,
+} from './serverConfig';
 import { useMultiplayerStore } from './useMultiplayerStore';
 
-const DEFAULT_HOST =
-  typeof window !== 'undefined' && window.location.hostname
-    ? window.location.hostname
-    : '127.0.0.1';
-const WS_URL =
-  import.meta.env.VITE_MULTIPLAYER_SERVER_URL || `ws://${DEFAULT_HOST}:2567`;
-const HTTP_URL = WS_URL.replace(/^ws:/, 'http:').replace(/^wss:/, 'https:');
+const WS_URL = MULTIPLAYER_WS_URL;
+const HTTP_URL = MULTIPLAYER_HTTP_URL;
+const CONNECT_TIMEOUT_MS = 8000;
 
 /** Imperative ref map updated directly by Colyseus state sync for jitter-free 60 FPS lerping. */
 export const remotePlayerTargets = new Map<string, SyncedPlayerData>();
@@ -34,6 +39,9 @@ class MultiplayerService {
   private pingInterval: number | null = null;
   private manualLeave = false;
   private reconnectionToken: string | null = null;
+  private operationInFlight = false;
+  private reconnectAttempts = 0;
+  private readonly maxReconnectAttempts = 1;
 
   private getClient(): Client {
     if (!this.client) {
@@ -332,23 +340,35 @@ class MultiplayerService {
         return;
       }
 
-      // Attempt automatic reconnection once on unexpected drop
-      if (this.reconnectionToken) {
-        useMultiplayerStore.getState().setConnection('reconnecting', 'Connection lost — attempting to reconnect...');
+      // Bounded automatic reconnection (no endless loop)
+      if (this.reconnectionToken && this.reconnectAttempts < this.maxReconnectAttempts) {
+        this.reconnectAttempts += 1;
+        useMultiplayerStore
+          .getState()
+          .setConnection('reconnecting', 'Connection lost — attempting to reconnect...');
         try {
-          const reconnected = await this.getClient().reconnect(this.reconnectionToken);
+          const reconnected = await withTimeout(
+            this.getClient().reconnect(this.reconnectionToken),
+            CONNECT_TIMEOUT_MS,
+            'Reconnection'
+          );
+          this.reconnectAttempts = 0;
           this.bindRoom(reconnected);
           useMultiplayerStore.getState().showMpToast('Reconnected to match!');
           return;
         } catch {
-          // Reconnect failed
+          // Reconnect failed — fall through to clean error state
         }
       }
 
       this.room = null;
+      this.reconnectionToken = null;
+      this.reconnectAttempts = 0;
       remotePlayerTargets.clear();
       localAuthoritativePlayer = null;
-      useMultiplayerStore.getState().setConnection('error', 'Disconnected from multiplayer server.');
+      useMultiplayerStore
+        .getState()
+        .setConnection('error', 'Disconnected from multiplayer server. You can retry from the lobby.');
     });
 
     this.startPing();
@@ -370,31 +390,63 @@ class MultiplayerService {
     }
   }
 
+  public isBusy(): boolean {
+    return this.operationInFlight;
+  }
+
+  public isUnconfigured(): boolean {
+    return IS_MULTIPLAYER_UNCONFIGURED;
+  }
+
   public async quickMatch(
     name: string,
     characterId: CharacterId,
     authToken?: string | null,
     mapId: MapId = 'green-valley'
   ): Promise<boolean> {
+    if (this.operationInFlight) return false;
+    if (IS_MULTIPLAYER_UNCONFIGURED) {
+      useMultiplayerStore
+        .getState()
+        .setConnection('error', formatMultiplayerError(null, 'Failed to join public match'));
+      return false;
+    }
+
+    this.operationInFlight = true;
     try {
       await this.leaveRoom();
       useMultiplayerStore.getState().setConnection('connecting', null);
-      const room = await this.getClient().joinOrCreate('battle_royale', {
-        name,
-        characterId,
-        authToken: authToken ?? undefined,
-        isPrivate: false,
-        mapId,
-      });
+
+      const health = await checkServerHealth(4000);
+      if (health.state !== 'online') {
+        useMultiplayerStore
+          .getState()
+          .setConnection('error', health.message || `Multiplayer server unavailable at ${WS_URL}.`);
+        return false;
+      }
+
+      const room = await withTimeout(
+        this.getClient().joinOrCreate('battle_royale', {
+          name,
+          characterId,
+          authToken: authToken ?? undefined,
+          isPrivate: false,
+          mapId,
+        }),
+        CONNECT_TIMEOUT_MS,
+        'Public matchmaking'
+      );
+      this.reconnectAttempts = 0;
       this.bindRoom(room);
       return true;
     } catch (err) {
-      const msg =
-        err instanceof Error
-          ? `Could not connect to multiplayer server (${WS_URL}): ${err.message}`
-          : 'Failed to join public match.';
-      useMultiplayerStore.getState().setConnection('error', msg);
+      console.error('[Multiplayer] Public matchmaking failed:', err);
+      useMultiplayerStore
+        .getState()
+        .setConnection('error', formatMultiplayerError(err, 'Failed to join public match'));
       return false;
+    } finally {
+      this.operationInFlight = false;
     }
   }
 
@@ -404,72 +456,122 @@ class MultiplayerService {
     authToken?: string | null,
     mapId: MapId = 'green-valley'
   ): Promise<boolean> {
+    if (this.operationInFlight) return false;
+    if (IS_MULTIPLAYER_UNCONFIGURED) {
+      useMultiplayerStore
+        .getState()
+        .setConnection('error', formatMultiplayerError(null, 'Failed to create private room'));
+      return false;
+    }
+
+    this.operationInFlight = true;
     try {
       await this.leaveRoom();
       useMultiplayerStore.getState().setConnection('connecting', null);
-      const room = await this.getClient().create('battle_royale', {
-        name,
-        characterId,
-        authToken: authToken ?? undefined,
-        isPrivate: true,
-        mapId,
-      });
+
+      const health = await checkServerHealth(4000);
+      if (health.state !== 'online') {
+        useMultiplayerStore
+          .getState()
+          .setConnection('error', health.message || `Multiplayer server unavailable at ${WS_URL}.`);
+        return false;
+      }
+
+      const room = await withTimeout(
+        this.getClient().create('battle_royale', {
+          name,
+          characterId,
+          authToken: authToken ?? undefined,
+          isPrivate: true,
+          mapId,
+        }),
+        CONNECT_TIMEOUT_MS,
+        'Private room creation'
+      );
+      this.reconnectAttempts = 0;
       this.bindRoom(room);
       return true;
     } catch (err) {
-      const msg =
-        err instanceof Error
-          ? `Could not create room (${WS_URL}): ${err.message}`
-          : 'Failed to create private room.';
-      useMultiplayerStore.getState().setConnection('error', msg);
+      console.error('[Multiplayer] Private room creation failed:', err);
+      useMultiplayerStore
+        .getState()
+        .setConnection('error', formatMultiplayerError(err, 'Failed to create private room'));
       return false;
+    } finally {
+      this.operationInFlight = false;
     }
   }
 
   public async joinByRoomCode(
     code: string,
     name: string,
-    characterId: CharacterId
+    characterId: CharacterId,
+    authToken?: string | null
   ): Promise<boolean> {
+    if (this.operationInFlight) return false;
     const clean = code.trim().toUpperCase();
-    if (clean.length < 4) {
-      useMultiplayerStore.getState().setConnection('error', 'Please enter a valid 6-character room code.');
+    if (!/^[A-Z2-9]{4,8}$/.test(clean)) {
+      useMultiplayerStore
+        .getState()
+        .setConnection('error', 'Invalid room code. Enter a 6-character code (letters A–Z, digits 2–9).');
+      return false;
+    }
+    if (IS_MULTIPLAYER_UNCONFIGURED) {
+      useMultiplayerStore
+        .getState()
+        .setConnection('error', formatMultiplayerError(null, 'Failed to join private room'));
       return false;
     }
 
+    this.operationInFlight = true;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), CONNECT_TIMEOUT_MS);
     try {
       await this.leaveRoom();
       useMultiplayerStore.getState().setConnection('connecting', null);
 
-      const res = await fetch(`${HTTP_URL}/api/rooms/by-code/${encodeURIComponent(clean)}`);
-      const data = await res.json();
+      const res = await fetch(`${HTTP_URL}/api/rooms/by-code/${encodeURIComponent(clean)}`, {
+        signal: controller.signal,
+        cache: 'no-store',
+      });
+      const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.roomId) {
         useMultiplayerStore
           .getState()
-          .setConnection('error', data?.message || `Room code "${clean}" not found.`);
+          .setConnection('error', data?.message || `Room code "${clean}" was not found or has expired.`);
         return false;
       }
 
-      let savedToken: string | undefined;
-      try {
-        savedToken = window.localStorage.getItem('br-anon-session-v1') ?? undefined;
-      } catch {
-        savedToken = undefined;
+      let resolvedToken = authToken ?? undefined;
+      if (!resolvedToken) {
+        try {
+          resolvedToken = window.localStorage.getItem(ANON_TOKEN_KEY) ?? undefined;
+        } catch {
+          resolvedToken = undefined;
+        }
       }
-      const room = await this.getClient().joinById(data.roomId, {
-        name,
-        characterId,
-        authToken: savedToken,
-      });
+
+      const room = await withTimeout(
+        this.getClient().joinById(data.roomId, {
+          name,
+          characterId,
+          authToken: resolvedToken,
+        }),
+        CONNECT_TIMEOUT_MS,
+        'Joining room'
+      );
+      this.reconnectAttempts = 0;
       this.bindRoom(room);
       return true;
     } catch (err) {
-      const raw = err instanceof Error ? err.message : 'Unable to join room.';
-      const friendly = raw.toLowerCase().includes('full') || raw.toLowerCase().includes('locked')
-        ? 'That room is currently full.'
-        : `Join failed: ${raw}`;
-      useMultiplayerStore.getState().setConnection('error', friendly);
+      console.error('[Multiplayer] Join private room failed:', err);
+      useMultiplayerStore
+        .getState()
+        .setConnection('error', formatMultiplayerError(err, 'Failed to join private room'));
       return false;
+    } finally {
+      window.clearTimeout(timer);
+      this.operationInFlight = false;
     }
   }
 

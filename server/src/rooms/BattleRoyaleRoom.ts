@@ -70,6 +70,20 @@ export class BattleRoyaleRoom extends Room<BattleRoyaleState> {
   private startingTimer = 0;
   private matchRewardsRecorded = false;
   private hazardTickAccum = 0;
+  private createdAtIso = new Date().toISOString();
+
+  private syncRoomMetadata(): void {
+    this.setMetadata({
+      isPrivate: this.state.isPrivate,
+      phase: this.state.phase,
+      mapId: this.state.mapId,
+      minPlayers: this.state.minPlayers,
+      maxPlayers: this.maxClients,
+      connectedPlayers: this.matchManager.countConnected(this.state),
+      createdAt: this.createdAtIso,
+      roomCode: this.state.isPrivate ? this.state.roomCode : '',
+    });
+  }
 
   private resolveValidatedMapId(requestedMapId: unknown, authToken?: string): { mapId: ServerMapId; rejectedReason?: string } {
     const candidate: ServerMapId = isServerMapId(requestedMapId) ? requestedMapId : 'green-valley';
@@ -89,23 +103,19 @@ export class BattleRoyaleRoom extends Room<BattleRoyaleState> {
   }
 
   onCreate(options: JoinOptions): void {
+    this.createdAtIso = new Date().toISOString();
     this.setState(new BattleRoyaleState());
-    this.state.isPrivate = Boolean(options.isPrivate);
+    this.state.isPrivate = Boolean(options?.isPrivate);
     this.state.minPlayers = DEFAULT_MIN_PLAYERS;
     this.state.maxPlayers = this.maxClients;
     this.state.roomCode = roomCodeManager.generateCode(this.roomId);
 
-    const validated = this.resolveValidatedMapId(options.mapId, options.authToken);
+    const validated = this.resolveValidatedMapId(options?.mapId, options?.authToken);
     this.state.mapId = validated.mapId;
     this.state.mapName = SERVER_MAP_DEFS[validated.mapId].name;
 
     this.setPrivate(this.state.isPrivate);
-    this.setMetadata({
-      roomCode: this.state.roomCode,
-      isPrivate: this.state.isPrivate,
-      phase: this.state.phase,
-      mapId: this.state.mapId,
-    });
+    this.syncRoomMetadata();
 
     this.populateSupplies();
     this.safeZoneSystem.reset(this.state);
@@ -241,10 +251,14 @@ export class BattleRoyaleRoom extends Room<BattleRoyaleState> {
       this.safeZoneSystem.reset(this.state);
       this.vehicleSystem.reset(this.state);
       this.setMetadata({
-        roomCode: this.state.roomCode,
+        roomCode: this.state.isPrivate ? this.state.roomCode : '',
         isPrivate: this.state.isPrivate,
         phase: this.state.phase,
         mapId: this.state.mapId,
+        minPlayers: this.state.minPlayers,
+        maxPlayers: this.maxClients,
+        connectedPlayers: this.matchManager.countConnected(this.state),
+        createdAt: this.createdAtIso,
       });
       this.broadcast('match_event', { text: `Host selected map: ${this.state.mapName}` });
     });
@@ -268,8 +282,9 @@ export class BattleRoyaleRoom extends Room<BattleRoyaleState> {
       }
       this.matchRewardsRecorded = false;
       this.matchManager.startCountdown(this.state);
+      this.lock();
       this.broadcast('match_event', { text: `Match starting in ${DEFAULT_COUNTDOWN}s!` });
-      this.setMetadata({ roomCode: this.state.roomCode, isPrivate: this.state.isPrivate, phase: this.state.phase });
+      this.syncRoomMetadata();
     });
 
     this.onMessage('return_to_lobby', (client) => {
@@ -282,8 +297,9 @@ export class BattleRoyaleRoom extends Room<BattleRoyaleState> {
       this.safeZoneSystem.reset(this.state);
       this.airdropSystem.reset(this.state);
       this.vehicleSystem.reset(this.state);
+      this.unlock();
       this.broadcast('match_event', { text: 'Returned to lobby.' });
-      this.setMetadata({ roomCode: this.state.roomCode, isPrivate: this.state.isPrivate, phase: this.state.phase });
+      this.syncRoomMetadata();
     });
 
     this.onMessage('input', (client, payload: PlayerInputPayload) => {
@@ -489,6 +505,8 @@ export class BattleRoyaleRoom extends Room<BattleRoyaleState> {
       if (this.state.phaseTimer <= 0) {
         if (this.matchManager.countConnected(this.state) < this.state.minPlayers) {
           this.state.phase = 'waiting';
+          this.unlock();
+          this.syncRoomMetadata();
           this.broadcast('match_event', { text: 'Not enough players — waiting in lobby.' });
         } else {
           this.state.phase = 'starting';
@@ -499,6 +517,7 @@ export class BattleRoyaleRoom extends Room<BattleRoyaleState> {
           this.airdropSystem.reset(this.state);
           this.vehicleSystem.reset(this.state);
           this.matchManager.spawnAllPlayers(this.state, this.runtimeMap);
+          this.syncRoomMetadata();
           this.broadcast('match_event', { text: 'Match started! Stay inside the safe zone!' });
         }
       }
@@ -595,6 +614,11 @@ export class BattleRoyaleRoom extends Room<BattleRoyaleState> {
   }
 
   onJoin(client: Client, options: JoinOptions): void {
+    // Reject late joins once a match has left the waiting lobby phase
+    if (this.state.phase !== 'waiting') {
+      throw new Error('Match already started.');
+    }
+
     const player = new PlayerState();
     player.sessionId = client.sessionId;
 
@@ -647,7 +671,10 @@ export class BattleRoyaleRoom extends Room<BattleRoyaleState> {
     this.state.players.set(client.sessionId, player);
     this.runtimeMap.set(client.sessionId, createRuntimePhysics());
     this.state.aliveCount = this.matchManager.countAlive(this.state);
-    console.log(`[Room ${this.roomId}] ${player.name} joined (${this.state.players.size}/${this.maxClients})`);
+    this.syncRoomMetadata();
+    console.log(
+      `[Room ${this.roomId}] ${player.name} joined (${this.state.players.size}/${this.maxClients}, ${this.state.isPrivate ? 'PRIVATE' : 'PUBLIC'})`
+    );
   }
 
   async onLeave(client: Client, consented: boolean): Promise<void> {
@@ -690,9 +717,14 @@ export class BattleRoyaleRoom extends Room<BattleRoyaleState> {
     }
 
     this.state.aliveCount = this.matchManager.countAlive(this.state);
+    this.syncRoomMetadata();
+    console.log(
+      `[Room ${this.roomId}] ${player.name} left (${this.state.players.size}/${this.maxClients})`
+    );
   }
 
   onDispose(): void {
     roomCodeManager.release(this.roomId);
+    console.log(`[Room ${this.roomId}] Disposed and room code released.`);
   }
 }

@@ -1,10 +1,6 @@
-const DEFAULT_HOST =
-  typeof window !== 'undefined' && window.location.hostname
-    ? window.location.hostname
-    : '127.0.0.1';
-const WS_URL =
-  import.meta.env.VITE_MULTIPLAYER_SERVER_URL || `ws://${DEFAULT_HOST}:2567`;
-export const API_BASE_URL = WS_URL.replace(/^ws:/, 'http:').replace(/^wss:/, 'https:');
+import { MULTIPLAYER_HTTP_URL } from '../multiplayer/serverConfig';
+
+export const API_BASE_URL = MULTIPLAYER_HTTP_URL;
 
 export interface MissionItem {
   id: string;
