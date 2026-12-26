@@ -1,9 +1,10 @@
 import { Suspense, lazy, useEffect } from 'react';
 import { LoadingScreen } from './components/LoadingScreen';
+import { MusicPlayerWidget } from './components/MusicPlayerWidget';
 import { SettingsModal } from './components/SettingsModal';
 import { soundFx } from './game/effects/SoundEffects';
 import { useDocumentTitle } from './hooks/useDocumentTitle';
-import { useMultiplayerStore } from './multiplayer/useMultiplayerStore';
+import { useMusicDirector } from './hooks/useMusicDirector';
 import { useAuthStore } from './store/useAuthStore';
 import { useGameStore } from './store/useGameStore';
 
@@ -41,41 +42,37 @@ const MapSelectPage = lazy(() =>
 export function App() {
   const screen = useGameStore((s) => s.screen);
   const settings = useGameStore((s) => s.settings);
-  const mpPhase = useMultiplayerStore((s) => s.phase);
-  const winnerSessionId = useMultiplayerStore((s) => s.winnerSessionId);
-  const mySessionId = useMultiplayerStore((s) => s.mySessionId);
   const initSession = useAuthStore((s) => s.initSession);
 
   useDocumentTitle(screen);
+  useMusicDirector();
 
   // Restore saved authenticated session silently on app boot
   useEffect(() => {
     initSession();
   }, [initSession]);
 
-  // Sync Phase 9 audio mixer volumes live
+  // Sync full audio mixer volumes & independent toggles live
   useEffect(() => {
-    soundFx.enabled = settings.soundEnabled;
+    const isMuted = Boolean(settings.muted || !settings.soundEnabled);
+    soundFx.enabled = !isMuted && settings.sfxEnabled;
     soundFx.setVolumes({
       master: settings.masterVolume,
       music: settings.musicVolume,
       sfx: settings.sfxVolume,
-      muted: !settings.soundEnabled,
+      muted: isMuted,
+      musicEnabled: settings.musicEnabled,
+      sfxEnabled: settings.sfxEnabled,
     });
-  }, [settings.soundEnabled, settings.masterVolume, settings.musicVolume, settings.sfxVolume]);
-
-  // Switch procedural background music mood by screen / match outcome
-  useEffect(() => {
-    if (screen === 'home' || screen === 'characters' || screen === 'environment' || screen === 'portal') {
-      soundFx.setMusicMood('menu');
-    } else if (screen === 'lobby') {
-      soundFx.setMusicMood('lobby');
-    } else if (screen === 'multiplayer-play' && mpPhase === 'ended') {
-      soundFx.setMusicMood(winnerSessionId === mySessionId ? 'victory' : 'defeat');
-    } else {
-      soundFx.setMusicMood('match');
-    }
-  }, [screen, mpPhase, winnerSessionId, mySessionId]);
+  }, [
+    settings.soundEnabled,
+    settings.muted,
+    settings.musicEnabled,
+    settings.sfxEnabled,
+    settings.masterVolume,
+    settings.musicVolume,
+    settings.sfxVolume,
+  ]);
 
   return (
     <div className="app-root">
@@ -92,6 +89,7 @@ export function App() {
         {screen === 'maps' && <MapSelectPage />}
       </Suspense>
 
+      <MusicPlayerWidget />
       <SettingsModal />
     </div>
   );

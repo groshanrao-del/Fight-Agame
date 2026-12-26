@@ -133,6 +133,9 @@ export interface GameSettings {
   cameraHeight: number;
   invertY: boolean;
   soundEnabled: boolean;
+  muted: boolean;
+  musicEnabled: boolean;
+  sfxEnabled: boolean;
   masterVolume: number;
   musicVolume: number;
   sfxVolume: number;

@@ -225,11 +225,29 @@ export function SettingsModal() {
                 />
               </label>
               <label className="toggle-row">
+                <span>Mute All Audio</span>
+                <input
+                  type="checkbox"
+                  checked={settings.muted}
+                  onChange={(e) =>
+                    updateSettings({ muted: e.target.checked, soundEnabled: !e.target.checked })
+                  }
+                />
+              </label>
+              <label className="toggle-row">
+                <span>Background Music</span>
+                <input
+                  type="checkbox"
+                  checked={settings.musicEnabled}
+                  onChange={(e) => updateSettings({ musicEnabled: e.target.checked })}
+                />
+              </label>
+              <label className="toggle-row">
                 <span>Sound Effects</span>
                 <input
                   type="checkbox"
-                  checked={settings.soundEnabled}
-                  onChange={(e) => updateSettings({ soundEnabled: e.target.checked })}
+                  checked={settings.sfxEnabled}
+                  onChange={(e) => updateSettings({ sfxEnabled: e.target.checked })}
                 />
               </label>
             </div>

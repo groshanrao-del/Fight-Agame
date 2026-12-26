@@ -2,6 +2,7 @@ import { type MutableRefObject, useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useGameStore } from '../../store/useGameStore';
+import { audioEngine } from '../audio/AudioEngine';
 import { resolveCameraClip } from '../player/PlayerCollision';
 import type { PlayerSimulationState } from '../player/PlayerPhysics';
 import { CAMERA_CONFIG } from './CameraSettings';
@@ -135,6 +136,12 @@ export function ThirdPersonCamera({
       cameraShakeRef.current = Math.max(0, s - dt * 2.8);
     }
     camera.lookAt(smoothTargetRef.current);
+
+    // Sync Web Audio 3D listener orientation for spatial gunfire / explosion SFX
+    audioEngine.updateListener(
+      { x: camera.position.x, y: camera.position.y, z: camera.position.z },
+      { x: forwardX, y: -sinPitch, z: forwardZ }
+    );
 
     // Subtle dynamic FOV feedback for sprint, slide, aim, and sniper scope zoom
     if (camera instanceof THREE.PerspectiveCamera) {

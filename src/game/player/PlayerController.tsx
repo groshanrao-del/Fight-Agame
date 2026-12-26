@@ -883,10 +883,14 @@ export function PlayerController({
         isBackward: moveRes.isBackward,
       });
 
-      // Dust puffs
-      if (ps.justLanded) spawnPuff(ps.x, ps.y, ps.z, 6, 0.9, 1.8);
-      else if (ps.justJumped) spawnPuff(ps.x, ps.y, ps.z, 4, 0.65, 1.1);
-      else if (ps.movementMode === 'SLIDE' || ps.movementMode === 'DODGE') {
+      // Dust puffs & movement SFX
+      if (ps.justLanded) {
+        spawnPuff(ps.x, ps.y, ps.z, 6, 0.9, 1.8);
+        soundFx.playLand();
+      } else if (ps.justJumped) {
+        spawnPuff(ps.x, ps.y, ps.z, 4, 0.65, 1.1);
+        soundFx.playJump();
+      } else if (ps.movementMode === 'SLIDE' || ps.movementMode === 'DODGE') {
         stepPuffTimerRef.current += dt;
         if (stepPuffTimerRef.current > 0.055) {
           stepPuffTimerRef.current = 0;
@@ -897,6 +901,14 @@ export function PlayerController({
         if (stepPuffTimerRef.current > 0.16) {
           stepPuffTimerRef.current = 0;
           spawnPuff(ps.x, ps.y, ps.z, 1, 0.35, 0.7);
+          soundFx.playFootstep();
+        }
+      } else if ((ps.movementMode === 'RUN' || ps.movementMode === 'WALK') && ps.grounded) {
+        stepPuffTimerRef.current += dt;
+        const stride = ps.movementMode === 'RUN' ? 0.34 : 0.48;
+        if (stepPuffTimerRef.current > stride) {
+          stepPuffTimerRef.current = 0;
+          soundFx.playFootstep();
         }
       }
 

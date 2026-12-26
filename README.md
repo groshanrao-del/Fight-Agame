@@ -80,3 +80,15 @@ Open **`http://localhost:5173`** (or **`http://127.0.0.1:5173`** if using a prox
 - **Per-Match Variation**: On each match start, the server shuffles spawn slots, generates randomized loot from valid map locations, and randomizes shrinking safe-zone centers inside the map boundary.
 - **Persistent Progression**: `unlockedMaps` is computed server-side from `user.level` in `AuthService.ts` and `ProgressionService.ts`, persisted inside `server/data/battle-royale-db.json`, and restored cleanly across logout/login.
 - **Five Human Heroes & Campaign Update**: `NOVA` (F), `SHADOW` (F), `BLAZE` (F), `TITAN` (M), `GHOST` (M), 5-level campaign with moving Enemy AI (hard cap: **10 active**), and Level 5 Giant Boss **COLOSSUS**.
+
+
+---
+
+## Professional Music & Sound System
+
+- **Architecture**: `src/game/audio/AudioEngine.ts` (shared `AudioContext`, Master / Music / SFX / Mute / Enable buses, autoplay unlock, HRTF 3D `PannerNode` & `AudioListener`), `src/game/audio/MusicManager.ts` (zero-duplicate track controller, smooth crossfades, external file override with automatic fallback), `src/game/audio/musicTracks.ts` (14 distinct original multi-voice procedural compositions), `src/game/effects/SoundEffects.ts`, `src/hooks/useMusicDirector.ts`, and `src/components/MusicPlayerWidget.tsx`.
+- **14 Distinct Soundtrack Themes**:
+  - Menus/States: `Horizon Call` (Main Menu), `Hero Forge` (Character Select), `Squad Assemble` (Lobby/Levels), `Drop Sequence` (Countdown), `Island Stride` (Gameplay), `Firefight Protocol` (Intense Battle), `Last Circle` (Final Safe Zone), `Champion's Fanfare` (Victory), `Fallen Ember` (Defeat).
+  - Map-Specific: `Emerald Breeze` (Green Valley), `Dune Mirage` (Desert Storm), `Whispering Pines` (Dark Forest), `Arctic Citadel` (Frozen Fortress), `Caldera Rising` (Volcano Island).
+- **SFX Coverage**: UI clicks, menu nav, character select, countdown ticks, footsteps, jump, land, gunfire (all 6 classes w/ 3D panning), reload, bullet impacts (3D), explosions, grenades, item pickups, vehicle engine pulse, parachute opening, safe zone warning, elimination, victory, defeat, level-up, and map unlock chimes.
+- **Asset Licensing & Custom Tracks**: All built-in compositions and SFX are original procedural Web Audio synthesis (zero copyrighted PUBG/Free Fire audio). Drop-in folders live under `public/audio/music/` and `public/audio/sfx/` — see [public/audio/README.md](public/audio/README.md) to attach licensed `.mp3`/`.ogg` tracks via `externalFileUrl`.

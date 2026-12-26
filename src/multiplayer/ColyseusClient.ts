@@ -231,6 +231,9 @@ class MultiplayerService {
 
     room.onMessage('match_event', (payload: { text: string }) => {
       if (payload?.text) {
+        if (payload.text.toLowerCase().includes('airdrop incoming')) {
+          soundFx.playAirdropAlert();
+        }
         useMultiplayerStore.getState().showMpToast(payload.text);
       }
     });
@@ -269,7 +272,10 @@ class MultiplayerService {
     room.onMessage('shot_event', (event: ShotEventPayload) => {
       const origin = new THREE.Vector3(event.origin.x, event.origin.y, event.origin.z);
       const end = new THREE.Vector3(event.endPoint.x, event.endPoint.y, event.endPoint.z);
-      soundFx.playShot(event.weaponId);
+      soundFx.playShot(
+        event.weaponId,
+        event.shooterId === room.sessionId ? undefined : { x: origin.x, y: origin.y, z: origin.z }
+      );
 
       if (event.weaponId !== 'melee') {
         combatVfx.addTracer(
@@ -299,6 +305,7 @@ class MultiplayerService {
           soundFx.playTargetBreak();
         }
       } else {
+        soundFx.playBulletImpact({ x: end.x, y: end.y, z: end.z });
         combatVfx.addImpact(end, false, false);
       }
     });
@@ -306,6 +313,7 @@ class MultiplayerService {
     room.onMessage(
       'elimination',
       (payload: { killerName: string; victimName: string; weaponId?: string }) => {
+        soundFx.playElimination();
         const isZone = payload.weaponId === 'zone';
         useMultiplayerStore
           .getState()
