@@ -1,8 +1,10 @@
 import { Suspense, lazy, useEffect } from 'react';
 import { LoadingScreen } from './components/LoadingScreen';
 import { MusicPlayerWidget } from './components/MusicPlayerWidget';
+import { OrientationAndNetworkBanner } from './components/OrientationBanner';
 import { SettingsModal } from './components/SettingsModal';
 import { soundFx } from './game/effects/SoundEffects';
+import { registerKeyBindingProvider } from './game/input/InputManager';
 import { useDocumentTitle } from './hooks/useDocumentTitle';
 import { useMusicDirector } from './hooks/useMusicDirector';
 import { useAuthStore } from './store/useAuthStore';
@@ -47,8 +49,9 @@ export function App() {
   useDocumentTitle(screen);
   useMusicDirector();
 
-  // Restore saved authenticated session silently on app boot
+  // Restore saved authenticated session & bind customizable desktop keys
   useEffect(() => {
+    registerKeyBindingProvider(() => useGameStore.getState().settings.keyBindings);
     initSession();
   }, [initSession]);
 
@@ -89,6 +92,7 @@ export function App() {
         {screen === 'maps' && <MapSelectPage />}
       </Suspense>
 
+      <OrientationAndNetworkBanner />
       <MusicPlayerWidget />
       <SettingsModal />
     </div>

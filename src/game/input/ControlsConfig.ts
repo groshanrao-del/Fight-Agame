@@ -1,5 +1,8 @@
+import type { BindableAction } from '../types';
+
 /**
- * Centralized control bindings and human-readable key legend for Phases 2 & 3.
+ * Centralized control bindings and human-readable key legend.
+ * Default bindings can be overridden per-user inside `SettingsModal` (`keyBindings`).
  */
 export const CONTROLS_MAP = {
   moveForward: ['KeyW', 'ArrowUp'],
@@ -11,7 +14,6 @@ export const CONTROLS_MAP = {
   crouch: ['ControlLeft', 'ControlRight', 'KeyC'],
   dodge: ['KeyQ'],
   pause: ['Escape'],
-  // Phase 3 Combat & Inventory Controls
   slotPrimary: ['Digit1'],
   slotSecondary: ['Digit2'],
   slotMelee: ['Digit3'],
@@ -21,11 +23,45 @@ export const CONTROLS_MAP = {
   interact: ['KeyF', 'KeyE'],
   inventory: ['Tab', 'KeyI'],
   testDamage: ['KeyK'],
-  // Emotes (non-conflicting keys)
   victoryPose: ['KeyV'],
   greetPose: ['KeyY'],
   dancePose: ['KeyT'],
 } as const;
+
+export const REBINDABLE_ACTIONS: Array<{ action: BindableAction; label: string; defaultCode: string }> = [
+  { action: 'moveForward', label: 'Move Forward', defaultCode: 'KeyW' },
+  { action: 'moveBackward', label: 'Move Backward', defaultCode: 'KeyS' },
+  { action: 'moveLeft', label: 'Move Left', defaultCode: 'KeyA' },
+  { action: 'moveRight', label: 'Move Right', defaultCode: 'KeyD' },
+  { action: 'sprint', label: 'Sprint', defaultCode: 'ShiftLeft' },
+  { action: 'jump', label: 'Jump', defaultCode: 'Space' },
+  { action: 'crouch', label: 'Crouch / Slide', defaultCode: 'KeyC' },
+  { action: 'dodge', label: 'Dodge', defaultCode: 'KeyQ' },
+  { action: 'reload', label: 'Reload', defaultCode: 'KeyR' },
+  { action: 'interact', label: 'Interact / Pickup', defaultCode: 'KeyE' },
+  { action: 'useHeal', label: 'Use Healing', defaultCode: 'KeyH' },
+  { action: 'dropWeapon', label: 'Drop Weapon', defaultCode: 'KeyG' },
+  { action: 'inventory', label: 'Inventory', defaultCode: 'Tab' },
+  { action: 'pause', label: 'Pause / Menu', defaultCode: 'Escape' },
+];
+
+export function formatKeyCode(code: string): string {
+  return code
+    .replace(/^Key/, '')
+    .replace(/^Digit/, '')
+    .replace(/^ShiftLeft$/, 'L-SHIFT')
+    .replace(/^ControlLeft$/, 'L-CTRL')
+    .replace(/^Arrow/, '');
+}
+
+export function resolveBindingList(
+  action: keyof typeof CONTROLS_MAP,
+  overrides?: Partial<Record<BindableAction, string>>
+): readonly string[] {
+  const custom = overrides?.[action as BindableAction];
+  if (custom) return [custom];
+  return CONTROLS_MAP[action];
+}
 
 export interface ControlLegendEntry {
   keys: string;

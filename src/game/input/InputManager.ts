@@ -1,5 +1,5 @@
-import type { AnimationState, WeaponSlotKey } from '../types';
-import { CONTROLS_MAP } from './ControlsConfig';
+import type { AnimationState, BindableAction, WeaponSlotKey } from '../types';
+import { CONTROLS_MAP, resolveBindingList } from './ControlsConfig';
 
 export interface InputSnapshot {
   moveX: number;
@@ -26,8 +26,57 @@ export interface InputSnapshot {
 }
 
 /**
- * Lightweight event-driven input manager supporting Pointer Lock AND
- * drag-rotation fallback, plus all Phase 2 movement and Phase 3 combat bindings.
+ * Shared direct multitouch input state written by `MobileControls.tsx`.
+ * Merges natively into `InputManager.consumeSnapshot()` so mobile, tablet,
+ * laptop, and desktop players drive the EXACT same player controller & server protocol.
+ */
+export const virtualTouchInput = {
+  moveX: 0,
+  moveZ: 0,
+  sprint: false,
+  crouch: false,
+  aimHeld: false,
+  fireDown: false,
+  firePressedQueued: false,
+  jumpQueued: false,
+  reloadQueued: false,
+  interactQueued: false,
+  healQueued: false,
+  dodgeQueued: false,
+  slotRequest: null as WeaponSlotKey | null,
+  cameraDeltaX: 0,
+  cameraDeltaY: 0,
+  reset(): void {
+    this.moveX = 0;
+    this.moveZ = 0;
+    this.sprint = false;
+    this.crouch = false;
+    this.aimHeld = false;
+    this.fireDown = false;
+    this.firePressedQueued = false;
+    this.jumpQueued = false;
+    this.reloadQueued = false;
+    this.interactQueued = false;
+    this.healQueued = false;
+    this.dodgeQueued = false;
+    this.slotRequest = null;
+    this.cameraDeltaX = 0;
+    this.cameraDeltaY = 0;
+  },
+};
+
+let runtimeKeyBindingGetter: (() => Partial<Record<BindableAction, string>>) | null = null;
+
+export function registerKeyBindingProvider(
+  getter: () => Partial<Record<BindableAction, string>>
+): void {
+  runtimeKeyBindingGetter = getter;
+}
+
+/**
+ * Lightweight cross-platform input manager combining:
+ * - Desktop keyboard & mouse (Pointer Lock + drag fallback + customizable key bindings)
+ * - Direct multitouch virtual joystick, camera swipe, and action buttons
  */
 export class InputManager {
   private keys = new Set<string>();
@@ -71,8 +120,20 @@ export class InputManager {
     this.attach();
   }
 
-  private matches(code: string, list: readonly string[]): boolean {
-    return list.includes(code);
+  private getBindings() {
+    return runtimeKeyBindingGetter ? runtimeKeyBindingGetter() : undefined;
+  }
+
+  private matches(code: string, action: keyof typeof CONTROLS_MAP): boolean {
+    return resolveBindingList(action, this.getBindings()).includes(code);
+  }
+
+  private isAnyHeld(action: keyof typeof CONTROLS_MAP): boolean {
+    const list = resolveBindingList(action, this.getBindings());
+    for (let i = 0; i < list.length; i++) {
+      if (this.keys.has(list[i])) return true;
+    }
+    return false;
   }
 
   private handleKeyDown = (e: KeyboardEvent): void => {
@@ -81,40 +142,40 @@ export class InputManager {
     const tag = (e.target as HTMLElement | null)?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
 
-    if (this.matches(e.code, CONTROLS_MAP.pause)) {
+    if (this.matches(e.code, 'pause')) {
       if (!e.repeat) this.onPauseToggle?.();
       return;
     }
 
-    if (this.matches(e.code, CONTROLS_MAP.inventory)) {
+    if (this.matches(e.code, 'inventory')) {
       e.preventDefault();
       if (!e.repeat) this.onInventoryToggle?.();
       return;
     }
 
     if (
-      this.matches(e.code, CONTROLS_MAP.jump) ||
-      this.matches(e.code, CONTROLS_MAP.crouch) ||
-      this.matches(e.code, CONTROLS_MAP.moveForward) ||
-      this.matches(e.code, CONTROLS_MAP.moveBackward)
+      this.matches(e.code, 'jump') ||
+      this.matches(e.code, 'crouch') ||
+      this.matches(e.code, 'moveForward') ||
+      this.matches(e.code, 'moveBackward')
     ) {
       e.preventDefault();
     }
 
     if (!e.repeat) {
-      if (this.matches(e.code, CONTROLS_MAP.jump)) this.jumpQueued = true;
-      if (this.matches(e.code, CONTROLS_MAP.dodge)) this.dodgeQueued = true;
-      if (this.matches(e.code, CONTROLS_MAP.slotPrimary)) this.slotQueued = 'primary';
-      if (this.matches(e.code, CONTROLS_MAP.slotSecondary)) this.slotQueued = 'secondary';
-      if (this.matches(e.code, CONTROLS_MAP.slotMelee)) this.slotQueued = 'melee';
-      if (this.matches(e.code, CONTROLS_MAP.reload)) this.reloadQueued = true;
-      if (this.matches(e.code, CONTROLS_MAP.dropWeapon)) this.dropQueued = true;
-      if (this.matches(e.code, CONTROLS_MAP.useHeal)) this.healQueued = true;
-      if (this.matches(e.code, CONTROLS_MAP.interact)) this.interactQueued = true;
-      if (this.matches(e.code, CONTROLS_MAP.testDamage)) this.testDamageQueued = true;
-      if (this.matches(e.code, CONTROLS_MAP.victoryPose)) this.pendingEmote = 'VICTORY';
-      if (this.matches(e.code, CONTROLS_MAP.greetPose)) this.pendingEmote = 'GREET';
-      if (this.matches(e.code, CONTROLS_MAP.dancePose)) this.pendingEmote = 'DANCE';
+      if (this.matches(e.code, 'jump')) this.jumpQueued = true;
+      if (this.matches(e.code, 'dodge')) this.dodgeQueued = true;
+      if (this.matches(e.code, 'slotPrimary')) this.slotQueued = 'primary';
+      if (this.matches(e.code, 'slotSecondary')) this.slotQueued = 'secondary';
+      if (this.matches(e.code, 'slotMelee')) this.slotQueued = 'melee';
+      if (this.matches(e.code, 'reload')) this.reloadQueued = true;
+      if (this.matches(e.code, 'dropWeapon')) this.dropQueued = true;
+      if (this.matches(e.code, 'useHeal')) this.healQueued = true;
+      if (this.matches(e.code, 'interact')) this.interactQueued = true;
+      if (this.matches(e.code, 'testDamage')) this.testDamageQueued = true;
+      if (this.matches(e.code, 'victoryPose')) this.pendingEmote = 'VICTORY';
+      if (this.matches(e.code, 'greetPose')) this.pendingEmote = 'GREET';
+      if (this.matches(e.code, 'dancePose')) this.pendingEmote = 'DANCE';
     }
 
     this.keys.add(e.code);
@@ -205,43 +266,44 @@ export class InputManager {
     }
   }
 
-  private isAnyHeld(list: readonly string[]): boolean {
-    for (let i = 0; i < list.length; i++) {
-      if (this.keys.has(list[i])) return true;
-    }
-    return false;
-  }
-
   public consumeSnapshot(): InputSnapshot {
-    const forward = this.isAnyHeld(CONTROLS_MAP.moveForward) ? 1 : 0;
-    const backward = this.isAnyHeld(CONTROLS_MAP.moveBackward) ? 1 : 0;
-    const left = this.isAnyHeld(CONTROLS_MAP.moveLeft) ? 1 : 0;
-    const right = this.isAnyHeld(CONTROLS_MAP.moveRight) ? 1 : 0;
+    const kbMoveX = (this.isAnyHeld('moveRight') ? 1 : 0) - (this.isAnyHeld('moveLeft') ? 1 : 0);
+    const kbMoveZ = (this.isAnyHeld('moveForward') ? 1 : 0) - (this.isAnyHeld('moveBackward') ? 1 : 0);
+
+    // Combine keyboard & virtual analog joystick cleanly (clamped to unit radius)
+    let moveX = kbMoveX + virtualTouchInput.moveX;
+    let moveZ = kbMoveZ + virtualTouchInput.moveZ;
+    const mag = Math.hypot(moveX, moveZ);
+    if (mag > 1) {
+      moveX /= mag;
+      moveZ /= mag;
+    }
 
     const snap: InputSnapshot = {
-      moveX: right - left,
-      moveZ: forward - backward,
-      sprint: this.isAnyHeld(CONTROLS_MAP.sprint),
-      crouch: this.isAnyHeld(CONTROLS_MAP.crouch),
-      jumpPressed: this.jumpQueued,
-      jumpHeld: this.isAnyHeld(CONTROLS_MAP.jump),
-      dodgePressed: this.dodgeQueued,
-      aimHeld: this.aimHeld,
-      fireDown: this.fireDown,
-      firePressed: this.firePressedQueued,
-      reloadPressed: this.reloadQueued,
+      moveX,
+      moveZ,
+      sprint: this.isAnyHeld('sprint') || virtualTouchInput.sprint,
+      crouch: this.isAnyHeld('crouch') || virtualTouchInput.crouch,
+      jumpPressed: this.jumpQueued || virtualTouchInput.jumpQueued,
+      jumpHeld: this.isAnyHeld('jump'),
+      dodgePressed: this.dodgeQueued || virtualTouchInput.dodgeQueued,
+      aimHeld: this.aimHeld || virtualTouchInput.aimHeld,
+      fireDown: this.fireDown || virtualTouchInput.fireDown,
+      firePressed: this.firePressedQueued || virtualTouchInput.firePressedQueued,
+      reloadPressed: this.reloadQueued || virtualTouchInput.reloadQueued,
       dropPressed: this.dropQueued,
-      healPressed: this.healQueued,
-      interactPressed: this.interactQueued,
+      healPressed: this.healQueued || virtualTouchInput.healQueued,
+      interactPressed: this.interactQueued || virtualTouchInput.interactQueued,
       testDamagePressed: this.testDamageQueued,
-      slotRequest: this.slotQueued,
-      pointerDeltaX: this.deltaX,
-      pointerDeltaY: this.deltaY,
+      slotRequest: this.slotQueued ?? virtualTouchInput.slotRequest,
+      pointerDeltaX: this.deltaX + virtualTouchInput.cameraDeltaX,
+      pointerDeltaY: this.deltaY + virtualTouchInput.cameraDeltaY,
       wheelDelta: this.wheelDelta,
       pointerLocked: this.pointerLocked,
       pendingEmote: this.pendingEmote,
     };
 
+    // Consume one-shot queues
     this.jumpQueued = false;
     this.dodgeQueued = false;
     this.firePressedQueued = false;
@@ -255,6 +317,16 @@ export class InputManager {
     this.deltaX = 0;
     this.deltaY = 0;
     this.wheelDelta = 0;
+
+    virtualTouchInput.jumpQueued = false;
+    virtualTouchInput.dodgeQueued = false;
+    virtualTouchInput.firePressedQueued = false;
+    virtualTouchInput.reloadQueued = false;
+    virtualTouchInput.interactQueued = false;
+    virtualTouchInput.healQueued = false;
+    virtualTouchInput.slotRequest = null;
+    virtualTouchInput.cameraDeltaX = 0;
+    virtualTouchInput.cameraDeltaY = 0;
 
     return snap;
   }
@@ -277,6 +349,7 @@ export class InputManager {
     this.deltaX = 0;
     this.deltaY = 0;
     this.wheelDelta = 0;
+    virtualTouchInput.reset();
   }
 
   private attach(): void {
@@ -298,6 +371,7 @@ export class InputManager {
   public dispose(): void {
     this.disposed = true;
     this.releasePointerLock();
+    virtualTouchInput.reset();
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
     window.removeEventListener('mousemove', this.handleMouseMove);

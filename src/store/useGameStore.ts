@@ -34,6 +34,12 @@ const DEFAULT_SETTINGS: GameSettings = {
   masterVolume: 0.75,
   musicVolume: 0.35,
   sfxVolume: 0.85,
+  batterySaver: false,
+  touchHandedness: 'right',
+  joystickSensitivity: 1.0,
+  touchCameraSensitivity: 1.0,
+  touchButtonScale: 1.0,
+  keyBindings: {},
 };
 
 interface PersistedPrefs {
@@ -268,6 +274,7 @@ export const useGameStore = create<GameState>((set, get) => ({
         quality,
         showShadows: quality !== 'low',
         showClouds: quality !== 'low',
+        batterySaver: quality === 'low' ? state.settings.batterySaver : false,
       };
       savePersistedPrefs({
         playerName: state.playerName,

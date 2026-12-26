@@ -1,6 +1,12 @@
+import { useEffect, useState } from 'react';
 import { CAMERA_CONFIG } from '../game/camera/CameraSettings';
-import { CONTROL_LEGEND } from '../game/input/ControlsConfig';
-import type { QualityLevel } from '../game/types';
+import {
+  CONTROL_LEGEND,
+  REBINDABLE_ACTIONS,
+  formatKeyCode,
+} from '../game/input/ControlsConfig';
+import { useDeviceProfile } from '../game/platform/deviceDetection';
+import type { BindableAction, QualityLevel } from '../game/types';
 import { useGameStore } from '../store/useGameStore';
 import { IconClose } from './Icons';
 
@@ -12,6 +18,30 @@ export function SettingsModal() {
   const setPlayerName = useGameStore((s) => s.setPlayerName);
   const updateSettings = useGameStore((s) => s.updateSettings);
   const setQuality = useGameStore((s) => s.setQuality);
+  const device = useDeviceProfile();
+
+  const [rebinding, setRebinding] = useState<BindableAction | null>(null);
+
+  useEffect(() => {
+    if (!rebinding) return;
+    const onKey = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.code === 'Escape' && rebinding !== 'pause') {
+        setRebinding(null);
+        return;
+      }
+      updateSettings({
+        keyBindings: {
+          ...settings.keyBindings,
+          [rebinding]: e.code,
+        },
+      });
+      setRebinding(null);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [rebinding, settings.keyBindings, updateSettings]);
 
   if (!open) return null;
 
@@ -20,19 +50,27 @@ export function SettingsModal() {
       className="modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="Game, camera, and graphics settings"
-      onClick={() => setSettingsOpen(false)}
+      aria-label="Game, camera, touch, audio, and graphics settings"
+      onClick={() => {
+        setRebinding(null);
+        setSettingsOpen(false);
+      }}
     >
       <div className="modal-card modal-card--wide" onClick={(e) => e.stopPropagation()}>
         <div className="modal-card__head">
           <div>
-            <span className="eyebrow">SYSTEM CONFIG · SAVED LOCALLY</span>
-            <h2>Settings & Controls</h2>
+            <span className="eyebrow">
+              {device.deviceType.toUpperCase()} · {device.os.toUpperCase()} · {device.browser.toUpperCase()} · SAVED LOCALLY
+            </span>
+            <h2>Settings &amp; Controls</h2>
           </div>
           <button
             type="button"
             className="nav-pill nav-pill--icon"
-            onClick={() => setSettingsOpen(false)}
+            onClick={() => {
+              setRebinding(null);
+              setSettingsOpen(false);
+            }}
             aria-label="Close Settings"
           >
             <IconClose size={18} />
@@ -57,9 +95,18 @@ export function SettingsModal() {
             </div>
 
             <div className="modal-section">
-              <span className="modal-label">Graphics Quality</span>
-              <div className="segmented-control">
-                {(['low', 'medium', 'high'] as QualityLevel[]).map((lvl) => (
+              <div className="settings-label-row">
+                <span className="modal-label" style={{ marginBottom: 0 }}>Graphics Quality</span>
+                <button
+                  type="button"
+                  className="mini-action-btn"
+                  onClick={() => setQuality(device.recommendedQuality)}
+                >
+                  Auto ({device.recommendedQuality.toUpperCase()})
+                </button>
+              </div>
+              <div className="segmented-control segmented-control--4">
+                {(['low', 'medium', 'high', 'ultra'] as QualityLevel[]).map((lvl) => (
                   <button
                     key={lvl}
                     type="button"
@@ -163,11 +210,104 @@ export function SettingsModal() {
                 />
               </label>
             </div>
+
+            {/* Mobile & Tablet Touch Control Customization */}
+            <div className="modal-section modal-sliders">
+              <span className="modal-label">Touch Controls (Phone &amp; Tablet)</span>
+              <div className="segmented-control" style={{ marginBottom: 8 }}>
+                {(['right', 'left'] as const).map((hand) => (
+                  <button
+                    key={hand}
+                    type="button"
+                    className={`segmented-btn ${settings.touchHandedness === hand ? 'segmented-btn--active' : ''}`}
+                    onClick={() => updateSettings({ touchHandedness: hand })}
+                  >
+                    {hand === 'right' ? 'RIGHT-HANDED' : 'LEFT-HANDED'}
+                  </button>
+                ))}
+              </div>
+              <label className="slider-row">
+                <div className="slider-row__head">
+                  <span>Joystick Sensitivity</span>
+                  <span>{settings.joystickSensitivity.toFixed(2)}×</span>
+                </div>
+                <input
+                  type="range"
+                  min={0.6}
+                  max={1.6}
+                  step={0.05}
+                  value={settings.joystickSensitivity}
+                  onChange={(e) => updateSettings({ joystickSensitivity: Number(e.target.value) })}
+                />
+              </label>
+              <label className="slider-row">
+                <div className="slider-row__head">
+                  <span>Touch Camera Sensitivity</span>
+                  <span>{settings.touchCameraSensitivity.toFixed(2)}×</span>
+                </div>
+                <input
+                  type="range"
+                  min={0.5}
+                  max={2.2}
+                  step={0.05}
+                  value={settings.touchCameraSensitivity}
+                  onChange={(e) => updateSettings({ touchCameraSensitivity: Number(e.target.value) })}
+                />
+              </label>
+              <label className="slider-row">
+                <div className="slider-row__head">
+                  <span>Touch Button Scale</span>
+                  <span>{Math.round(settings.touchButtonScale * 100)}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={0.8}
+                  max={1.25}
+                  step={0.05}
+                  value={settings.touchButtonScale}
+                  onChange={(e) => updateSettings({ touchButtonScale: Number(e.target.value) })}
+                />
+              </label>
+            </div>
           </div>
 
           <div>
             <div className="modal-section modal-toggles">
-              <span className="modal-label">Options</span>
+              <span className="modal-label">Performance &amp; Audio Options</span>
+              <label className="toggle-row">
+                <span>Battery-Friendly Mobile Mode</span>
+                <input
+                  type="checkbox"
+                  checked={settings.batterySaver}
+                  onChange={(e) => updateSettings({ batterySaver: e.target.checked })}
+                />
+              </label>
+              <label className="toggle-row">
+                <span>Mute All Audio</span>
+                <input
+                  type="checkbox"
+                  checked={settings.muted}
+                  onChange={(e) =>
+                    updateSettings({ muted: e.target.checked, soundEnabled: !e.target.checked })
+                  }
+                />
+              </label>
+              <label className="toggle-row">
+                <span>Background Music</span>
+                <input
+                  type="checkbox"
+                  checked={settings.musicEnabled}
+                  onChange={(e) => updateSettings({ musicEnabled: e.target.checked })}
+                />
+              </label>
+              <label className="toggle-row">
+                <span>Sound Effects</span>
+                <input
+                  type="checkbox"
+                  checked={settings.sfxEnabled}
+                  onChange={(e) => updateSettings({ sfxEnabled: e.target.checked })}
+                />
+              </label>
               <label className="toggle-row">
                 <span>Invert Camera Y-Axis</span>
                 <input
@@ -209,14 +349,6 @@ export function SettingsModal() {
                 />
               </label>
               <label className="toggle-row">
-                <span>Auto-Rotate Character Preview</span>
-                <input
-                  type="checkbox"
-                  checked={settings.autoRotatePreview}
-                  onChange={(e) => updateSettings({ autoRotatePreview: e.target.checked })}
-                />
-              </label>
-              <label className="toggle-row">
                 <span>Smooth Camera Damping</span>
                 <input
                   type="checkbox"
@@ -224,38 +356,43 @@ export function SettingsModal() {
                   onChange={(e) => updateSettings({ cameraDamping: e.target.checked })}
                 />
               </label>
-              <label className="toggle-row">
-                <span>Mute All Audio</span>
-                <input
-                  type="checkbox"
-                  checked={settings.muted}
-                  onChange={(e) =>
-                    updateSettings({ muted: e.target.checked, soundEnabled: !e.target.checked })
-                  }
-                />
-              </label>
-              <label className="toggle-row">
-                <span>Background Music</span>
-                <input
-                  type="checkbox"
-                  checked={settings.musicEnabled}
-                  onChange={(e) => updateSettings({ musicEnabled: e.target.checked })}
-                />
-              </label>
-              <label className="toggle-row">
-                <span>Sound Effects</span>
-                <input
-                  type="checkbox"
-                  checked={settings.sfxEnabled}
-                  onChange={(e) => updateSettings({ sfxEnabled: e.target.checked })}
-                />
-              </label>
+            </div>
+
+            {/* Customizable Desktop Key Bindings */}
+            <div className="modal-section">
+              <div className="settings-label-row">
+                <span className="modal-label" style={{ marginBottom: 0 }}>Custom Key Bindings</span>
+                <button
+                  type="button"
+                  className="mini-action-btn"
+                  onClick={() => updateSettings({ keyBindings: {} })}
+                >
+                  Reset Keys
+                </button>
+              </div>
+              <div className="rebind-grid">
+                {REBINDABLE_ACTIONS.map((item) => {
+                  const activeCode = settings.keyBindings[item.action] ?? item.defaultCode;
+                  const isListening = rebinding === item.action;
+                  return (
+                    <button
+                      key={item.action}
+                      type="button"
+                      className={`rebind-row ${isListening ? 'rebind-row--listening' : ''}`}
+                      onClick={() => setRebinding(isListening ? null : item.action)}
+                    >
+                      <span>{item.label}</span>
+                      <kbd>{isListening ? 'PRESS KEY...' : formatKeyCode(activeCode)}</kbd>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="modal-section">
-              <span className="modal-label">Controls Reference</span>
+              <span className="modal-label">Quick Reference</span>
               <div className="legend-list">
-                {CONTROL_LEGEND.slice(0, 9).map((entry) => (
+                {CONTROL_LEGEND.slice(5, 11).map((entry) => (
                   <div key={entry.keys} className="legend-row">
                     <kbd>{entry.keys}</kbd>
                     <span>{entry.action}</span>
@@ -270,7 +407,10 @@ export function SettingsModal() {
           <button
             type="button"
             className="btn btn--cyan"
-            onClick={() => setSettingsOpen(false)}
+            onClick={() => {
+              setRebinding(null);
+              setSettingsOpen(false);
+            }}
           >
             Done
           </button>

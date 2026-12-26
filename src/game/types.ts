@@ -19,7 +19,25 @@ export type RegionId =
   | 'military-base'
   | 'lake-side';
 
-export type QualityLevel = 'low' | 'medium' | 'high';
+export type QualityLevel = 'low' | 'medium' | 'high' | 'ultra';
+
+export type TouchHandedness = 'right' | 'left';
+
+export type BindableAction =
+  | 'moveForward'
+  | 'moveBackward'
+  | 'moveLeft'
+  | 'moveRight'
+  | 'sprint'
+  | 'jump'
+  | 'crouch'
+  | 'dodge'
+  | 'reload'
+  | 'dropWeapon'
+  | 'useHeal'
+  | 'interact'
+  | 'inventory'
+  | 'pause';
 
 export type MovementMode =
   | 'IDLE'
@@ -139,6 +157,12 @@ export interface GameSettings {
   masterVolume: number;
   musicVolume: number;
   sfxVolume: number;
+  batterySaver: boolean;
+  touchHandedness: TouchHandedness;
+  joystickSensitivity: number;
+  touchCameraSensitivity: number;
+  touchButtonScale: number;
+  keyBindings: Partial<Record<BindableAction, string>>;
 }
 
 export interface PlayerHudSnapshot {
