@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: battle-royale-colyseus-server
+    runtime: docker
+    rootDir: server
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: 2567
+      - key: MIN_PLAYERS_TO_START
+        value: 2
+      - key: MAX_PLAYERS_PER_ROOM
+        value: 5
+      - key: CORS_ORIGIN
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true

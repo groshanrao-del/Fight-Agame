@@ -1,0 +1,87 @@
+:root {
+  --bg-deep: #071324;
+  --bg-panel: rgba(9, 24, 46, 0.72);
+  --bg-panel-solid: rgba(9, 23, 44, 0.94);
+  --border-subtle: rgba(125, 221, 255, 0.18);
+  --border-strong: rgba(53, 230, 255, 0.48);
+
+  --cyan: #2ae0ff;
+  --cyan-bright: #7df2ff;
+  --blue: #1a6fe3;
+  --text-main: #f3f9ff;
+  --text-muted: #9eb9d6;
+  --text-dim: #7390b0;
+
+  --font-display: 'Chakra Petch', system-ui, sans-serif;
+  --font-body: 'Outfit', system-ui, -apple-system, sans-serif;
+
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --shadow-panel: 0 18px 46px rgba(3, 10, 24, 0.46);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg-deep);
+  color: var(--text-main);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input {
+  font-family: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9em;
+}
+
+.app-root {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.screen {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.screen--dark {
+  background: radial-gradient(circle at 50% 42%, #112b4d 0%, #071324 70%);
+}
+
+.canvas-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.pointer-none {
+  pointer-events: none;
+}
+
+.pointer-auto {
+  pointer-events: auto;
+}

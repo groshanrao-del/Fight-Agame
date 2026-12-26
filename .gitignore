@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+server/node_modules/
+
+# Production builds
+dist/
+server/dist/
+
+# Local environment & secrets
+.env
+.env.*
+!.env.example
+server/.env
+server/.env.*
+!server/.env.example
+
+# Local runtime database (contains test accounts & salted hashes)
+server/data/
+
+# Local phase backup snapshots
+_backup_phase3/
+_backup_phase4/
+
+# Logs & OS artifacts
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
