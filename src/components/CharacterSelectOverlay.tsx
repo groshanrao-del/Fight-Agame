@@ -105,6 +105,9 @@ export function CharacterSelectOverlay() {
                 <div className="char-card__body">
                   <div className="char-card__top">
                     <strong>{item.name}</strong>
+                    <span className={`gender-tag gender-tag--${item.gender}`}>
+                      {item.gender === 'female' ? 'F' : 'M'}
+                    </span>
                     {isActiveSelection && (
                       <span className="selected-badge">
                         <IconCheck size={11} />
@@ -113,6 +116,7 @@ export function CharacterSelectOverlay() {
                     )}
                   </div>
                   <span className="char-card__role">{item.role}</span>
+                  <span className="char-card__weapon">{item.weaponSpecialty}</span>
                 </div>
               </button>
             );
@@ -131,10 +135,17 @@ export function CharacterSelectOverlay() {
             } as CSSProperties
           }
         >
-          <span className="char-details__role">{character.role} · {profile.styleTag.toUpperCase()}</span>
+          <span className="char-details__role">
+            {character.gender.toUpperCase()} · {character.role} · {profile.styleTag.toUpperCase()}
+          </span>
           <h2 className="char-details__name">{character.name}</h2>
           <p className="char-details__tagline">{character.tagline}</p>
           <p className="char-details__desc">{character.description}</p>
+
+          <div className="char-specialty-box">
+            <span className="char-specialty-box__label">WEAPON SPECIALTY</span>
+            <strong>{character.weaponSpecialty}</strong>
+          </div>
 
           <div className="char-traits">
             {character.traits.map((trait) => (
@@ -192,11 +203,11 @@ export function CharacterSelectOverlay() {
               className="btn btn--cyan"
               onClick={() => {
                 confirmSelectedCharacter(character.id);
-                setScreen('play');
+                setScreen('levels');
               }}
             >
               <IconPlay size={16} />
-              <span>PLAY</span>
+              <span>LEVELS</span>
             </button>
           </div>
         </aside>

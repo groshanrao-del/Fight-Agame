@@ -28,6 +28,12 @@ const MultiplayerPlayPage = lazy(() =>
 const WebsitePage = lazy(() =>
   import('./pages/WebsitePage').then((m) => ({ default: m.WebsitePage }))
 );
+const LevelSelectPage = lazy(() =>
+  import('./pages/LevelSelectPage').then((m) => ({ default: m.LevelSelectPage }))
+);
+const CampaignPlayPage = lazy(() =>
+  import('./pages/CampaignPlayPage').then((m) => ({ default: m.CampaignPlayPage }))
+);
 
 export function App() {
   const screen = useGameStore((s) => s.screen);
@@ -78,6 +84,8 @@ export function App() {
         {screen === 'lobby' && <LobbyPage />}
         {screen === 'multiplayer-play' && <MultiplayerPlayPage />}
         {screen === 'portal' && <WebsitePage />}
+        {screen === 'levels' && <LevelSelectPage />}
+        {screen === 'campaign-play' && <CampaignPlayPage />}
       </Suspense>
 
       <SettingsModal />

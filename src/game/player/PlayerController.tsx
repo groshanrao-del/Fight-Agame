@@ -34,6 +34,7 @@ import {
   WeaponPickupsLayer,
   type WorldWeaponDrop,
 } from '../weapons/WeaponPickup';
+import type { SharedPlayerPose } from '../enemies/EnemyTypes';
 import { findNearestRegion, getSupportGroundHeight } from './PlayerCollision';
 import { stepPlayerMovement } from './PlayerMovement';
 import {
@@ -43,6 +44,15 @@ import {
 
 interface PlayerControllerProps {
   playerStateRef: MutableRefObject<PlayerSimulationState>;
+  initialWeaponId?: WeaponId;
+  customSpawn?: [number, number];
+  campaignRunNonce?: number;
+  sharedPlayerPosRef?: MutableRefObject<SharedPlayerPose>;
+  externalPaused?: boolean;
+  customSupplies?: WorldSupplyPickup[];
+  disableDefaultPickups?: boolean;
+  cameraShakeRef?: MutableRefObject<number>;
+  onPlayerDefeated?: () => void;
 }
 
 interface DustPuff {
@@ -83,7 +93,18 @@ const INITIAL_SUPPLIES: WorldSupplyPickup[] = [
  * NOTE: Client-authoritative combat prototype; Phase 4 server must validate
  * shots, ammo, cooldowns, hits, and damage.
  */
-export function PlayerController({ playerStateRef }: PlayerControllerProps) {
+export function PlayerController({
+  playerStateRef,
+  initialWeaponId,
+  customSpawn,
+  campaignRunNonce,
+  sharedPlayerPosRef,
+  externalPaused = false,
+  customSupplies,
+  disableDefaultPickups = false,
+  cameraShakeRef,
+  onPlayerDefeated,
+}: PlayerControllerProps) {
   const { gl, camera } = useThree();
   const selectedCharacterId = useGameStore((s) => s.selectedCharacterId);
   const paused = useGameStore((s) => s.paused);
@@ -118,10 +139,14 @@ export function PlayerController({ playerStateRef }: PlayerControllerProps) {
 
   const [equippedWeaponId, setEquippedWeaponId] = useState<WeaponId | null>('assault-rifle');
   const [weaponDrops, setWeaponDrops] = useState<WorldWeaponDrop[]>(() =>
-    INITIAL_WEAPON_DROPS.map((d) => ({ ...d }))
+    disableDefaultPickups ? [] : INITIAL_WEAPON_DROPS.map((d) => ({ ...d }))
   );
   const [supplies, setSupplies] = useState<WorldSupplyPickup[]>(() =>
-    INITIAL_SUPPLIES.map((s) => ({ ...s }))
+    customSupplies
+      ? customSupplies.map((s) => ({ ...s }))
+      : disableDefaultPickups
+        ? []
+        : INITIAL_SUPPLIES.map((s) => ({ ...s }))
   );
   const weaponDropsRef = useRef<WorldWeaponDrop[]>(weaponDrops);
   const suppliesRef = useRef<WorldSupplyPickup[]>(supplies);
@@ -148,6 +173,11 @@ export function PlayerController({ playerStateRef }: PlayerControllerProps) {
   const lastAnimRef = useRef('IDLE');
   const stepPuffTimerRef = useRef(0);
   const dropCounterRef = useRef(1);
+  const defeatedSentRef = useRef(false);
+  const onPlayerDefeatedRef = useRef(onPlayerDefeated);
+  onPlayerDefeatedRef.current = onPlayerDefeated;
+  const cameraShakeRefLocal = useRef(cameraShakeRef);
+  cameraShakeRefLocal.current = cameraShakeRef;
 
   // Sync audio preference
   useEffect(() => {
@@ -199,6 +229,33 @@ export function PlayerController({ playerStateRef }: PlayerControllerProps) {
         case 'PLAYER_KNOCKED_OUT':
           store.pushNotification('KNOCKED DOWN! Use heal or respawn.', 'warning');
           break;
+        case 'CAMPAIGN_PLAYER_DAMAGE': {
+          if (healthRef.current.lifeState !== 'ALIVE') break;
+          const res = applyDamageToPlayer(healthRef.current, armorRef.current, event.amount, 'body');
+          damageFlashRef.current = Math.min(1, damageFlashRef.current + 0.72);
+          if (cameraShakeRefLocal.current && event.shake) {
+            cameraShakeRefLocal.current.current = Math.max(
+              cameraShakeRefLocal.current.current,
+              event.shake
+            );
+          }
+          if (event.knockback) {
+            playerStateRef.current.vx += event.knockback[0];
+            playerStateRef.current.vz += event.knockback[1];
+          }
+          fsmRef.current.triggerOneShot('HIT');
+          soundFx.playHit(false);
+          if (res.healthDamage > 0) {
+            store.pushNotification(`${event.sourceLabel} -${Math.round(res.healthDamage)} HP`, 'warning');
+          }
+          if (healthRef.current.lifeState !== 'ALIVE' && !defeatedSentRef.current) {
+            defeatedSentRef.current = true;
+            fsmRef.current.triggerOneShot('KNOCKDOWN');
+            onPlayerDefeatedRef.current?.();
+          }
+          pushCombatHud(null);
+          break;
+        }
       }
     });
     return unsub;
@@ -459,11 +516,48 @@ export function PlayerController({ playerStateRef }: PlayerControllerProps) {
   }, [gl]);
 
   useEffect(() => {
-    if (paused || inventoryOpen) {
+    if (paused || inventoryOpen || externalPaused) {
       inputRef.current?.releasePointerLock();
       inputRef.current?.clearTransient();
     }
-  }, [paused, inventoryOpen]);
+  }, [paused, inventoryOpen, externalPaused]);
+
+  // Reset campaign run (spawn, specialty weapon, HP, armor, supplies)
+  useEffect(() => {
+    if (campaignRunNonce === undefined) return;
+    const inv = inventoryRef.current;
+    inv.reset();
+    if (initialWeaponId && initialWeaponId !== 'assault-rifle' && initialWeaponId !== 'melee') {
+      inv.equipWeapon(initialWeaponId);
+    }
+    setEquippedWeaponId(inv.getActiveWeaponId());
+    if (customSpawn) {
+      const [sx, sz] = customSpawn;
+      const ps = playerStateRef.current;
+      ps.x = sx;
+      ps.z = sz;
+      ps.y = getSupportGroundHeight(sx, sz);
+      ps.vx = 0;
+      ps.vy = 0;
+      ps.vz = 0;
+      ps.yaw = Math.PI;
+      ps.cameraYaw = 0;
+      ps.grounded = true;
+      ps.slideTimer = 0;
+      ps.dodgeTimer = 0;
+      ps.landTimer = 0;
+    }
+    healthRef.current.reset();
+    armorRef.current.reset(75);
+    defeatedSentRef.current = false;
+    cancelHealing();
+    fsmRef.current.reset();
+    if (customSupplies) {
+      setSupplies(customSupplies.map((s) => ({ ...s, collected: false, respawnTimer: 0 })));
+    }
+    pushCombatHud(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [campaignRunNonce]);
 
   useEffect(() => {
     animControllerRef.current.setCharacter(selectedCharacterId);
@@ -538,7 +632,7 @@ export function PlayerController({ playerStateRef }: PlayerControllerProps) {
 
     let nearbyWeaponLabel: string | null = null;
 
-    if (!store.paused && !store.settingsOpen && !store.inventoryOpen) {
+    if (!store.paused && !store.settingsOpen && !store.inventoryOpen && !externalPaused) {
       const settings = store.settings;
       const invSign = settings.invertY ? -1 : 1;
 
@@ -840,6 +934,16 @@ export function PlayerController({ playerStateRef }: PlayerControllerProps) {
     if (playerGroupRef.current) {
       playerGroupRef.current.position.set(ps.x, ps.y, ps.z);
       playerGroupRef.current.rotation.y = ps.yaw;
+    }
+
+    // Export live pose to Enemy AI & Boss COLOSSUS (zero React re-renders!)
+    if (sharedPlayerPosRef) {
+      sharedPlayerPosRef.current.x = ps.x;
+      sharedPlayerPosRef.current.y = ps.y;
+      sharedPlayerPosRef.current.z = ps.z;
+      sharedPlayerPosRef.current.yaw = ps.yaw;
+      sharedPlayerPosRef.current.crouching = ps.crouching;
+      sharedPlayerPosRef.current.alive = healthRef.current.lifeState === 'ALIVE';
     }
 
     if (shadowDiscRef.current) {

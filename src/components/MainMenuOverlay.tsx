@@ -90,13 +90,22 @@ export function MainMenuOverlay() {
             <button
               type="button"
               className="btn btn--cyan btn--play"
-              onClick={() => setScreen('lobby')}
+              onClick={() => setScreen('levels')}
             >
               <span className="btn__play-left">
                 <IconPlay size={18} />
-                <span>PLAY ONLINE</span>
+                <span>CAMPAIGN &amp; BOSS</span>
               </span>
-              <span className="btn__phase-tag">MATCHMAKING</span>
+              <span className="btn__phase-tag">5 LEVELS</span>
+            </button>
+
+            <button
+              type="button"
+              className="btn btn--ghost"
+              onClick={() => setScreen('lobby')}
+            >
+              <IconPlay size={16} />
+              <span>PLAY ONLINE</span>
             </button>
 
             <button

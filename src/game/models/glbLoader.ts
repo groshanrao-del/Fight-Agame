@@ -20,10 +20,11 @@ import type { CharacterId } from '../types';
 export const USE_GLB_CHARACTER_MODELS = false;
 
 export const CHARACTER_GLB_PATHS: Record<CharacterId, string> = {
+  nova: '/models/characters/nova.glb',
   shadow: '/models/characters/shadow.glb',
   blaze: '/models/characters/blaze.glb',
   titan: '/models/characters/titan.glb',
-  nova: '/models/characters/nova.glb',
+  ghost: '/models/characters/ghost.glb',
 };
 
 export interface GlbAssetMeta {

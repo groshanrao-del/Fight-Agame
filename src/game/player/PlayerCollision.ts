@@ -65,8 +65,29 @@ export const ALL_PLAYER_COLLIDERS: ColliderBox[] = [
   ...EXTRA_GAMEPLAY_COLLIDERS,
 ];
 
-/** Returns walkable ground elevation, accounting for wooden pier, lake water floor, and ocean floor. */
+export interface ArenaCollisionOverride {
+  radius: number;
+  floorY: number;
+  pillars: Array<{ id: string; x: number; z: number; radius: number; height: number }>;
+}
+
+let activeArenaOverride: ArenaCollisionOverride | null = null;
+
+/** Enables/disables an isolated flat arena collision mode (used by Level 5 Boss Arena). */
+export function setActiveArenaOverride(arena: ArenaCollisionOverride | null): void {
+  activeArenaOverride = arena;
+}
+
+export function getActiveArenaOverride(): ArenaCollisionOverride | null {
+  return activeArenaOverride;
+}
+
+/** Returns walkable ground elevation, accounting for boss arena, wooden pier, lake water floor, and ocean floor. */
 export function getSupportGroundHeight(x: number, z: number): number {
+  if (activeArenaOverride) {
+    return activeArenaOverride.floorY;
+  }
+
   let ground = getTerrainHeight(x, z);
 
   // Lake Side wooden pier deck (matches LakeSide.tsx placement at x=19.8, z=29, width=10.5 centered +3.6)
@@ -100,6 +121,41 @@ export function resolvePlayerCollisions(
   let px = x;
   let pz = z;
   let collided = false;
+
+  if (activeArenaOverride) {
+    const { pillars, radius: arenaR, floorY } = activeArenaOverride;
+    for (let i = 0; i < pillars.length; i++) {
+      const p = pillars[i];
+      if (y + height <= floorY || y >= floorY + p.height) continue;
+      const dx = px - p.x;
+      const dz = pz - p.z;
+      const minDist = p.radius + radius;
+      const distSq = dx * dx + dz * dz;
+      if (distSq < minDist * minDist) {
+        const dist = Math.sqrt(distSq);
+        if (dist > 0.0001) {
+          const push = minDist - dist;
+          px += (dx / dist) * push;
+          pz += (dz / dist) * push;
+        } else {
+          px += minDist;
+        }
+        collided = true;
+      }
+    }
+    const distFromOrigin = Math.hypot(px, pz);
+    const maxR = Math.max(8, arenaR - radius - 0.8);
+    if (distFromOrigin > maxR) {
+      const scale = maxR / distFromOrigin;
+      px *= scale;
+      pz *= scale;
+      collided = true;
+    }
+    out.x = px;
+    out.z = pz;
+    out.collided = collided;
+    return;
+  }
 
   for (let i = 0; i < ALL_PLAYER_COLLIDERS.length; i++) {
     const col = ALL_PLAYER_COLLIDERS[i];
@@ -250,6 +306,36 @@ export function resolveCameraClip(
   _camDir.multiplyScalar(1 / fullDist);
 
   let bestDist = fullDist;
+
+  if (activeArenaOverride) {
+    const { pillars, floorY, radius: arenaR } = activeArenaOverride;
+    for (let i = 0; i < pillars.length; i++) {
+      const p = pillars[i];
+      const hit = rayIntersectBox(
+        pivot,
+        _camDir,
+        bestDist,
+        p.x,
+        floorY + p.height * 0.5,
+        p.z,
+        p.radius + padding,
+        p.height * 0.5 + padding,
+        p.radius + padding
+      );
+      if (hit < bestDist) bestDist = Math.max(1.2, hit - 0.15);
+    }
+    out.copy(pivot).addScaledVector(_camDir, bestDist);
+    const camR = Math.hypot(out.x, out.z);
+    if (camR > arenaR + 3.2) {
+      const s = (arenaR + 3.2) / camR;
+      out.x *= s;
+      out.z *= s;
+    }
+    if (out.y < floorY + terrainClearance) {
+      out.y = floorY + terrainClearance;
+    }
+    return out;
+  }
 
   for (let i = 0; i < ALL_PLAYER_COLLIDERS.length; i++) {
     const col = ALL_PLAYER_COLLIDERS[i];

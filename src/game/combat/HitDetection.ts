@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { getTerrainHeight } from '../environment/terrainMath';
-import { ALL_PLAYER_COLLIDERS } from '../player/PlayerCollision';
+import {
+  ALL_PLAYER_COLLIDERS,
+  getActiveArenaOverride,
+} from '../player/PlayerCollision';
 import type { HitZone } from './DamageSystem';
 
 export interface TargetHitVolume {
@@ -183,35 +186,71 @@ export function performHitscan(
   let zone: HitZone = 'body';
   const normal = new THREE.Vector3(0, 1, 0);
 
-  // 1. Solid static world colliders (blocks bullets from passing through buildings!)
-  for (let i = 0; i < ALL_PLAYER_COLLIDERS.length; i++) {
-    const col = ALL_PLAYER_COLLIDERS[i];
-    const [cx, cy, cz] = col.position;
-    const [sx, sy, sz] = col.size;
-    const hx = col.shape === 'cylinder' ? sx : sx * 0.5;
-    const hy = sy * 0.5;
-    const hz = col.shape === 'cylinder' ? sx : sz * 0.5;
-    const hit = rayAabbDist(origin, dir, cx, cy, cz, hx, hy, hz, bestDist);
-    if (hit && hit.dist < bestDist) {
-      bestDist = hit.dist;
-      kind = 'world';
-      targetId = undefined;
-      normal.set(hit.nx, hit.ny, hit.nz);
-    }
-  }
+  const arenaOverride = getActiveArenaOverride();
 
-  // 2. Terrain height marching (coarse + refined)
-  const step = 1.8;
-  for (let d = 1.0; d < bestDist; d += step) {
-    const sx = origin.x + dir.x * d;
-    const sy = origin.y + dir.y * d;
-    const sz = origin.z + dir.z * d;
-    if (sy <= getTerrainHeight(sx, sz)) {
-      bestDist = Math.max(0.2, d - step * 0.5);
-      kind = 'terrain';
-      targetId = undefined;
-      normal.set(0, 1, 0);
-      break;
+  if (arenaOverride) {
+    // 1. Arena cover pillars block shots cleanly
+    for (let i = 0; i < arenaOverride.pillars.length; i++) {
+      const p = arenaOverride.pillars[i];
+      const hit = rayAabbDist(
+        origin,
+        dir,
+        p.x,
+        arenaOverride.floorY + p.height * 0.5,
+        p.z,
+        p.radius,
+        p.height * 0.5,
+        p.radius,
+        bestDist
+      );
+      if (hit && hit.dist < bestDist) {
+        bestDist = hit.dist;
+        kind = 'world';
+        targetId = undefined;
+        normal.set(hit.nx, hit.ny, hit.nz);
+      }
+    }
+    // 2. Flat arena floor ray intersect
+    if (dir.y < -1e-4) {
+      const tFloor = (arenaOverride.floorY - origin.y) / dir.y;
+      if (tFloor > 0.05 && tFloor < bestDist) {
+        bestDist = tFloor;
+        kind = 'terrain';
+        targetId = undefined;
+        normal.set(0, 1, 0);
+      }
+    }
+  } else {
+    // 1. Solid static world colliders (blocks bullets from passing through buildings!)
+    for (let i = 0; i < ALL_PLAYER_COLLIDERS.length; i++) {
+      const col = ALL_PLAYER_COLLIDERS[i];
+      const [cx, cy, cz] = col.position;
+      const [sx, sy, sz] = col.size;
+      const hx = col.shape === 'cylinder' ? sx : sx * 0.5;
+      const hy = sy * 0.5;
+      const hz = col.shape === 'cylinder' ? sx : sz * 0.5;
+      const hit = rayAabbDist(origin, dir, cx, cy, cz, hx, hy, hz, bestDist);
+      if (hit && hit.dist < bestDist) {
+        bestDist = hit.dist;
+        kind = 'world';
+        targetId = undefined;
+        normal.set(hit.nx, hit.ny, hit.nz);
+      }
+    }
+
+    // 2. Terrain height marching (coarse + refined)
+    const step = 1.8;
+    for (let d = 1.0; d < bestDist; d += step) {
+      const sx = origin.x + dir.x * d;
+      const sy = origin.y + dir.y * d;
+      const sz = origin.z + dir.z * d;
+      if (sy <= getTerrainHeight(sx, sz)) {
+        bestDist = Math.max(0.2, d - step * 0.5);
+        kind = 'terrain';
+        targetId = undefined;
+        normal.set(0, 1, 0);
+        break;
+      }
     }
   }
 

@@ -6,7 +6,7 @@ export type ServerWeaponId =
   | 'pistol'
   | 'melee';
 export type ServerAmmoType = 'none' | 'light' | 'medium' | 'heavy';
-export type ServerCharacterId = 'shadow' | 'blaze' | 'titan' | 'nova';
+export type ServerCharacterId = 'nova' | 'shadow' | 'blaze' | 'titan' | 'ghost';
 
 export interface ServerWeaponSpec {
   id: ServerWeaponId;
@@ -118,6 +118,7 @@ export const SERVER_CHARACTER_SPEEDS: Record<
   blaze: { walk: 4.4, run: 7.6, sprint: 10.9, jump: 11.6 },
   titan: { walk: 3.6, run: 6.1, sprint: 8.6, jump: 10.2 },
   nova: { walk: 4.8, run: 8.0, sprint: 11.5, jump: 12.2 },
+  ghost: { walk: 4.7, run: 7.9, sprint: 11.4, jump: 12.1 },
 };
 
 export const SERVER_CONSUMABLES = {
@@ -126,7 +127,7 @@ export const SERVER_CONSUMABLES = {
   armorPlate: { restoreHealth: 0, restoreArmor: 50, duration: 1.65, maxStack: 4 },
 } as const;
 
-export const ALLOWED_CHARACTERS = new Set<string>(['shadow', 'blaze', 'titan', 'nova']);
+export const ALLOWED_CHARACTERS = new Set<string>(['nova', 'shadow', 'blaze', 'titan', 'ghost']);
 export const ALLOWED_ANIM_STATES = new Set<string>([
   'IDLE', 'WALK', 'RUN', 'SPRINT', 'JUMP', 'FALL', 'LAND',
   'CROUCH', 'CROUCH_WALK', 'SLIDE', 'DODGE', 'AIM', 'SHOOT',

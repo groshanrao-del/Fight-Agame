@@ -8,6 +8,7 @@ import { CAMERA_CONFIG } from './CameraSettings';
 
 interface ThirdPersonCameraProps {
   playerStateRef: MutableRefObject<PlayerSimulationState>;
+  cameraShakeRef?: MutableRefObject<number>;
 }
 
 const _pivot = new THREE.Vector3();
@@ -22,7 +23,10 @@ const _lookTarget = new THREE.Vector3();
  * - Prevents clipping through terrain hills and static building colliders.
  * - Dynamically shifts FOV & shoulder offset when aiming, sprinting, or sliding.
  */
-export function ThirdPersonCamera({ playerStateRef }: ThirdPersonCameraProps) {
+export function ThirdPersonCamera({
+  playerStateRef,
+  cameraShakeRef,
+}: ThirdPersonCameraProps) {
   const { camera } = useThree();
   const smoothPosRef = useRef(new THREE.Vector3());
   const smoothTargetRef = useRef(new THREE.Vector3());
@@ -123,6 +127,13 @@ export function ThirdPersonCamera({ playerStateRef }: ThirdPersonCameraProps) {
     }
 
     camera.position.copy(smoothPosRef.current);
+    if (cameraShakeRef && cameraShakeRef.current > 0.005) {
+      const s = cameraShakeRef.current;
+      camera.position.x += (Math.random() - 0.5) * s * 1.1;
+      camera.position.y += (Math.random() - 0.5) * s * 0.9;
+      camera.position.z += (Math.random() - 0.5) * s * 1.1;
+      cameraShakeRef.current = Math.max(0, s - dt * 2.8);
+    }
     camera.lookAt(smoothTargetRef.current);
 
     // Subtle dynamic FOV feedback for sprint, slide, aim, and sniper scope zoom

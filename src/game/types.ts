@@ -5,9 +5,11 @@ export type AppScreen =
   | 'play'
   | 'lobby'
   | 'multiplayer-play'
-  | 'portal';
+  | 'portal'
+  | 'levels'
+  | 'campaign-play';
 
-export type CharacterId = 'shadow' | 'blaze' | 'titan' | 'nova';
+export type CharacterId = 'nova' | 'shadow' | 'blaze' | 'titan' | 'ghost';
 
 export type RegionId =
   | 'green-valley'
@@ -77,7 +79,10 @@ export interface Vec3Tuple {
 export interface CharacterDefinition {
   id: CharacterId;
   name: string;
+  gender: 'female' | 'male';
   role: string;
+  weaponSpecialty: string;
+  startingWeaponId: WeaponId;
   tagline: string;
   description: string;
   accentColor: string;

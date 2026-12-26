@@ -9,6 +9,8 @@ const TITLES: Record<AppScreen, string> = {
   lobby: 'Multiplayer Lobby — BATTLE ROYALE',
   'multiplayer-play': 'Live Match — BATTLE ROYALE',
   portal: 'Website & Leaderboards — BATTLE ROYALE',
+  levels: 'Campaign Levels — BATTLE ROYALE',
+  'campaign-play': 'Mission Active — BATTLE ROYALE',
 };
 
 export function useDocumentTitle(screen: AppScreen): void {
