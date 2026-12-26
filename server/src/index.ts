@@ -14,11 +14,11 @@ import {
 import { roomCodeManager } from './managers/RoomCodeManager';
 import { BattleRoyaleRoom } from './rooms/BattleRoyaleRoom';
 import {
-  loginUser,
-  registerUser,
+  createOrResumeAnonymousSession,
   toPublicProfile,
+  updateAnonymousDisplayName,
   verifySessionToken,
-} from './services/AuthService';
+} from './services/SessionService';
 import {
   ACHIEVEMENTS,
   BATTLE_PASS_TIERS,
@@ -107,36 +107,36 @@ app.get('/api/rooms/by-code/:code', (req, res) => {
   res.json({ ok: true, code, roomId });
 });
 
-// === Phase 7: Authentication & Profile ===
-app.post('/api/auth/register', (req, res) => {
-  const { username, email, password } = req.body ?? {};
-  const result = registerUser(String(username ?? ''), String(email ?? ''), String(password ?? ''));
-  if (!result.ok) {
-    res.status(400).json(result);
-    return;
-  }
-  res.status(201).json(result);
+// === Zero-Login Anonymous Player Sessions (NO email, NO password, NO login) ===
+app.post('/api/session/anonymous', (req, res) => {
+  const authHeader = req.headers.authorization || '';
+  const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const bodyToken = typeof req.body?.token === 'string' ? req.body.token : '';
+  const preferredName = typeof req.body?.name === 'string' ? req.body.name : undefined;
+  const session = createOrResumeAnonymousSession(bearer || bodyToken || undefined, preferredName);
+  res.json({ ok: true, token: session.token, profile: session.profile });
 });
 
-app.post('/api/auth/login', (req, res) => {
-  const { identifier, password } = req.body ?? {};
-  const result = loginUser(String(identifier ?? ''), String(password ?? ''));
-  if (!result.ok) {
-    res.status(401).json(result);
-    return;
-  }
-  res.json(result);
-});
-
-app.get('/api/auth/me', (req, res) => {
+app.get('/api/session/profile', (req, res) => {
   const uid = requireAuth(req, res);
   if (!uid) return;
   const user = db.getUserById(uid);
   if (!user) {
-    res.status(404).json({ ok: false, error: 'User not found.' });
+    res.status(404).json({ ok: false, error: 'Session not found.' });
     return;
   }
   res.json({ ok: true, profile: toPublicProfile(user) });
+});
+
+app.patch('/api/session/name', (req, res) => {
+  const uid = requireAuth(req, res);
+  if (!uid) return;
+  const profile = updateAnonymousDisplayName(uid, String(req.body?.name ?? ''));
+  if (!profile) {
+    res.status(404).json({ ok: false, error: 'Session not found.' });
+    return;
+  }
+  res.json({ ok: true, profile });
 });
 
 // Real server-backed leaderboard (NO fake/mock rows!)

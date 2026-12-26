@@ -7,7 +7,7 @@ import { soundFx } from './game/effects/SoundEffects';
 import { registerKeyBindingProvider } from './game/input/InputManager';
 import { useDocumentTitle } from './hooks/useDocumentTitle';
 import { useMusicDirector } from './hooks/useMusicDirector';
-import { useAuthStore } from './store/useAuthStore';
+import { useSessionStore } from './store/useSessionStore';
 import { useGameStore } from './store/useGameStore';
 
 const HomePage = lazy(() =>
@@ -44,7 +44,7 @@ const MapSelectPage = lazy(() =>
 export function App() {
   const screen = useGameStore((s) => s.screen);
   const settings = useGameStore((s) => s.settings);
-  const initSession = useAuthStore((s) => s.initSession);
+  const initSession = useSessionStore((s) => s.initSession);
 
   useDocumentTitle(screen);
   useMusicDirector();

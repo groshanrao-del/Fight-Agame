@@ -38,7 +38,7 @@ export function MainMenuOverlay() {
             className="nav-pill"
             onClick={() => setScreen('portal')}
           >
-            <span>Hub · Leaderboard · Account</span>
+            <span>Hub · Leaderboard · Stats</span>
           </button>
           <button
             type="button"

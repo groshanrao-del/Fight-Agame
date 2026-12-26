@@ -5,7 +5,7 @@ import { combatEvents } from '../game/combat/CombatEvents';
 import { soundFx } from '../game/effects/SoundEffects';
 import type { MapId } from '../game/maps/mapConfig';
 import { useMultiplayerStore } from '../multiplayer/useMultiplayerStore';
-import { useAuthStore } from '../store/useAuthStore';
+import { useSessionStore } from '../store/useSessionStore';
 import { useCampaignStore } from '../store/useCampaignStore';
 import { useGameStore } from '../store/useGameStore';
 import { useMapStore } from '../store/useMapStore';
@@ -29,7 +29,7 @@ export function useMusicDirector(): void {
   const screen = useGameStore((s) => s.screen);
   const selectedCharId = useGameStore((s) => s.selectedCharacterId);
   const selectedMapId = useMapStore((s) => s.selectedMapId);
-  const profileLevel = useAuthStore((s) => s.profile?.level ?? 1);
+  const profileLevel = useSessionStore((s) => s.profile?.level ?? 1);
 
   const mpPhase = useMultiplayerStore((s) => s.phase);
   const mpMapId = useMultiplayerStore((s) => s.mapId);

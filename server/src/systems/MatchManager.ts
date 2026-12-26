@@ -155,6 +155,12 @@ export class MatchManager {
       p.alive = true;
       p.health = 100;
       p.armor = 50;
+      p.inSafeZone = true;
+      p.inHazardZone = false;
+      p.vehicleId = '';
+      p.vehicleSeat = '';
+      p.isReloading = false;
+      p.isHealing = false;
       p.animState = 'IDLE';
       p.movementMode = 'IDLE';
     });

@@ -4,7 +4,7 @@ import {
   generateDailyMissions,
   getTodayKey,
   xpRequiredForLevel,
-} from './AuthService';
+} from './SessionService';
 
 export interface AchievementDef {
   id: string;

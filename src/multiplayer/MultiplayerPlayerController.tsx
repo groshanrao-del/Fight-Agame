@@ -8,7 +8,7 @@ import {
 import { AnimationStateMachine } from '../game/animations/AnimationStateMachine';
 import { CAMERA_CONFIG } from '../game/camera/CameraSettings';
 import { CharacterRenderer } from '../game/characters/CharacterRegistry';
-import { InputManager } from '../game/input/InputManager';
+import { InputManager, virtualTouchInput } from '../game/input/InputManager';
 import { getSupportGroundHeight } from '../game/player/PlayerCollision';
 import { stepPlayerMovement } from '../game/player/PlayerMovement';
 import type { PlayerSimulationState } from '../game/player/PlayerPhysics';
@@ -252,7 +252,11 @@ export function MultiplayerPlayerController({
       let shotAnim: 'SHOOT' | 'MELEE_ATTACK' | null = null;
       const fireAttempt =
         wepSpec?.type === 'auto' ? input.fireDown : input.firePressed;
-      const fireAllowed = input.pointerLocked || input.aimHeld || input.firePressed;
+      const fireAllowed =
+        input.pointerLocked ||
+        input.aimHeld ||
+        input.firePressed ||
+        virtualTouchInput.fireDown;
 
       if (
         wepSpec &&

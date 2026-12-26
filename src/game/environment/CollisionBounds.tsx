@@ -1,13 +1,16 @@
 import { useGameStore } from '../../store/useGameStore';
-import { ISLAND_WORLD_BOUNDARY_RADIUS, STATIC_COLLIDERS } from './regionConfig';
+import { getActiveMapColliders } from '../player/PlayerCollision';
+import { ISLAND_WORLD_BOUNDARY_RADIUS } from './regionConfig';
 
 /**
  * Optional wireframe debug overlay displaying collision-ready volumes for
- * buildings, towers, landmarks, and the island outer boundary.
+ * the currently active map's buildings, towers, landmarks, and outer boundary.
  */
 export function CollisionBounds() {
   const showColliders = useGameStore((s) => s.settings.showColliders);
   if (!showColliders) return null;
+
+  const colliders = getActiveMapColliders();
 
   return (
     <group name="collision-boundaries">
@@ -17,7 +20,7 @@ export function CollisionBounds() {
         <meshBasicMaterial color="#00e5ff" wireframe transparent opacity={0.45} />
       </mesh>
 
-      {STATIC_COLLIDERS.map((col) => (
+      {colliders.map((col) => (
         <mesh key={col.id} position={col.position}>
           {col.shape === 'box' ? (
             <boxGeometry args={col.size} />

@@ -450,10 +450,16 @@ class MultiplayerService {
         return false;
       }
 
+      let savedToken: string | undefined;
+      try {
+        savedToken = window.localStorage.getItem('br-anon-session-v1') ?? undefined;
+      } catch {
+        savedToken = undefined;
+      }
       const room = await this.getClient().joinById(data.roomId, {
         name,
         characterId,
-        authToken: window.localStorage.getItem('br-auth-token') ?? undefined,
+        authToken: savedToken,
       });
       this.bindRoom(room);
       return true;

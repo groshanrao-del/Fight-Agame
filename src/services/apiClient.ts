@@ -33,7 +33,6 @@ export interface MatchHistoryRow {
 export interface UserProfile {
   id: string;
   username: string;
-  email: string;
   avatarColor: string;
   createdAt: string;
   level: number;
@@ -93,18 +92,26 @@ async function requestJson<T>(path: string, init?: RequestInit, token?: string |
 }
 
 export const apiClient = {
-  register: (username: string, email: string, password: string) =>
-    requestJson<{ ok: true; token: string; profile: UserProfile }>('/api/auth/register', {
-      method: 'POST',
-      body: JSON.stringify({ username, email, password }),
-    }),
-  login: (identifier: string, password: string) =>
-    requestJson<{ ok: true; token: string; profile: UserProfile }>('/api/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({ identifier, password }),
-    }),
-  me: (token: string) =>
-    requestJson<{ ok: true; profile: UserProfile }>('/api/auth/me', undefined, token),
+  initAnonymousSession: (existingToken?: string | null, preferredName?: string) =>
+    requestJson<{ ok: true; token: string; profile: UserProfile }>(
+      '/api/session/anonymous',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          token: existingToken ?? undefined,
+          name: preferredName ?? undefined,
+        }),
+      },
+      existingToken
+    ),
+  sessionProfile: (token: string) =>
+    requestJson<{ ok: true; profile: UserProfile }>('/api/session/profile', undefined, token),
+  updateDisplayName: (token: string, name: string) =>
+    requestJson<{ ok: true; profile: UserProfile }>(
+      '/api/session/name',
+      { method: 'PATCH', body: JSON.stringify({ name }) },
+      token
+    ),
   leaderboard: (scope: 'global' | 'weekly' | 'monthly', sort: 'wins' | 'eliminations' | 'level') =>
     requestJson<{ ok: true; entries: LeaderboardEntry[] }>(
       `/api/leaderboard?scope=${scope}&sort=${sort}`

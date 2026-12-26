@@ -1,9 +1,9 @@
-import type { CSSProperties } from 'react';
+import { type CSSProperties, useState } from 'react';
 import { IconArrowLeft, IconCheck, IconPlay, IconSettings } from '../components/Icons';
 import { MAP_DEFINITIONS, type MapId, isMapUnlocked } from '../game/maps/mapConfig';
 import { multiplayerClient } from '../multiplayer/ColyseusClient';
 import { useMultiplayerStore } from '../multiplayer/useMultiplayerStore';
-import { useAuthStore } from '../store/useAuthStore';
+import { useSessionStore } from '../store/useSessionStore';
 import { useGameStore } from '../store/useGameStore';
 import { useMapStore } from '../store/useMapStore';
 
@@ -82,13 +82,12 @@ function MapPreviewArt({ mapId, accent }: { mapId: MapId; accent: string }) {
 
 /**
  * Map Selection & Level-Based Unlocking Screen (Maps 1–5).
- * Syncs with server-verified Account Level (`useAuthStore.profile.level`) —
- * guests play at Level 1 (Green Valley unlocked).
+ * Syncs with server-verified anonymous session level — no login required!
  */
 export function MapSelectPage() {
   const setScreen = useGameStore((s) => s.setScreen);
   const setSettingsOpen = useGameStore((s) => s.setSettingsOpen);
-  const profile = useAuthStore((s) => s.profile);
+  const profile = useSessionStore((s) => s.profile);
   const selectedMapId = useMapStore((s) => s.selectedMapId);
   const selectMap = useMapStore((s) => s.selectMap);
 
@@ -100,8 +99,17 @@ export function MapSelectPage() {
   // Authoritative account level (guests start strictly at Level 1)
   const playerLevel = profile?.level ?? 1;
 
+  const [mapMsg, setMapMsg] = useState<string | null>(null);
+
   const handleSelectMap = (mapId: MapId) => {
-    if (!isMapUnlocked(mapId, playerLevel)) return;
+    const def = MAP_DEFINITIONS.find((m) => m.id === mapId);
+    if (!isMapUnlocked(mapId, playerLevel)) {
+      if (def) {
+        setMapMsg(`${def.name} unlocks at Level ${def.requiredLevel} (you are Level ${playerLevel}). Play online matches to earn XP!`);
+      }
+      return;
+    }
+    setMapMsg(null);
     selectMap(mapId, playerLevel);
     if (isLobbyHost) {
       multiplayerClient.send('select_map', { mapId });
@@ -128,14 +136,9 @@ export function MapSelectPage() {
 
         <div className="top-nav__actions">
           <div className="levels-stat-chip" style={{ padding: '6px 12px', minWidth: 'auto' }}>
-            <small>{profile ? profile.username.toUpperCase() : 'GUEST ACCOUNT'}</small>
+            <small>{profile ? profile.username.toUpperCase() : 'SURVIVOR'}</small>
             <strong>LVL {playerLevel}</strong>
           </div>
-          {!profile && (
-            <button type="button" className="nav-pill" onClick={() => setScreen('portal')}>
-              <span>Sign In to Save Unlocks</span>
-            </button>
-          )}
           <button
             type="button"
             className="nav-pill nav-pill--icon"
@@ -169,6 +172,8 @@ export function MapSelectPage() {
           </div>
         </div>
 
+        {mapMsg && <div className="lobby-toast" role="status">{mapMsg}</div>}
+
         <div className="levels-grid maps-grid">
           {MAP_DEFINITIONS.map((map) => {
             const unlocked = isMapUnlocked(map.id, playerLevel);
@@ -180,7 +185,8 @@ export function MapSelectPage() {
                 className={`level-card map-card ${unlocked ? '' : 'level-card--locked map-card--locked'} ${
                   isSelected ? 'map-card--selected' : ''
                 }`}
-                style={{ '--lvl-accent': map.accentColor } as CSSProperties}
+                style={{ '--lvl-accent': map.accentColor, cursor: unlocked ? 'pointer' : 'not-allowed' } as CSSProperties}
+                onClick={() => handleSelectMap(map.id)}
               >
                 <div
                   className="map-card__preview"
@@ -231,7 +237,10 @@ export function MapSelectPage() {
                     type="button"
                     className={`btn ${isSelected ? 'btn--ghost' : 'btn--cyan'}`}
                     disabled={!unlocked}
-                    onClick={() => handleSelectMap(map.id)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleSelectMap(map.id);
+                    }}
                   >
                     {!unlocked
                       ? `LOCKED (LVL ${map.requiredLevel})`

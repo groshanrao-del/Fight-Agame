@@ -11,14 +11,21 @@ import {
   type LeaderboardEntry,
   type ProgressionCatalog,
 } from '../services/apiClient';
-import { useAuthStore } from '../store/useAuthStore';
 import { useGameStore } from '../store/useGameStore';
+import { useSessionStore } from '../store/useSessionStore';
 
-type PortalTab = 'about' | 'leaderboard' | 'account' | 'rewards' | 'support' | 'legal';
+type PortalTab = 'about' | 'leaderboard' | 'stats' | 'rewards' | 'support' | 'legal';
 
+/**
+ * Zero-Login Battle Royale Hub:
+ * Direct access to Leaderboard, Anonymous Player Stats & History,
+ * Daily Missions, Cosmetic Rewards, Support, and Privacy Notice.
+ * No login, registration, email, or password required anywhere!
+ */
 export function WebsitePage() {
   const setScreen = useGameStore((s) => s.setScreen);
-  const auth = useAuthStore();
+  const setPlayerName = useGameStore((s) => s.setPlayerName);
+  const session = useSessionStore();
 
   const [tab, setTab] = useState<PortalTab>('about');
   const [lbScope, setLbScope] = useState<'global' | 'weekly' | 'monthly'>('global');
@@ -27,25 +34,27 @@ export function WebsitePage() {
   const [lbError, setLbError] = useState<string | null>(null);
   const [catalog, setCatalog] = useState<ProgressionCatalog | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
-
-  // Auth form
-  const [authMode, setAuthMode] = useState<'login' | 'register'>('register');
-  const [username, setUsername] = useState('');
-  const [email, setEmail] = useState('');
-  const [identifier, setIdentifier] = useState('');
-  const [password, setPassword] = useState('');
+  const [nameInput, setNameInput] = useState('');
 
   // Feedback form
   const [fbType, setFbType] = useState<'feedback' | 'bug'>('feedback');
   const [fbText, setFbText] = useState('');
 
   useEffect(() => {
-    auth.initSession();
+    if (!session.profile) {
+      session.initSession();
+    }
     apiClient
       .catalog()
       .then((res) => setCatalog(res))
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (session.profile?.username) {
+      setNameInput(session.profile.username);
+    }
+  }, [session.profile?.username]);
 
   useEffect(() => {
     if (tab !== 'leaderboard') return;
@@ -56,24 +65,24 @@ export function WebsitePage() {
       .catch((err) => setLbError(err instanceof Error ? err.message : 'Server unreachable'));
   }, [tab, lbScope, lbSort]);
 
-  const handleAuthSubmit = async (e: React.FormEvent) => {
+  const handleRename = async (e: React.FormEvent) => {
     e.preventDefault();
     setStatusMsg(null);
-    const ok =
-      authMode === 'register'
-        ? await auth.register(username, email, password)
-        : await auth.login(identifier, password);
-    if (ok) {
-      setPassword('');
-      setStatusMsg(authMode === 'register' ? 'Account created & signed in!' : 'Signed in!');
+    const cleaned = nameInput.trim().slice(0, 18);
+    if (cleaned.length < 2) {
+      setStatusMsg('Display name must be at least 2 characters.');
+      return;
     }
+    setPlayerName(cleaned);
+    const ok = await session.updateName(cleaned);
+    setStatusMsg(ok ? 'Display name updated on server!' : 'Display name saved locally.');
   };
 
   const handleClaimMission = async (missionId: string) => {
-    if (!auth.token) return;
+    if (!session.token) return;
     try {
-      const res = await apiClient.claimMission(auth.token, missionId);
-      auth.setProfile(res.profile);
+      const res = await apiClient.claimMission(session.token, missionId);
+      session.setProfile(res.profile);
       setStatusMsg('Mission reward claimed!');
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : 'Claim failed');
@@ -81,10 +90,10 @@ export function WebsitePage() {
   };
 
   const handleClaimPass = async (tier: number) => {
-    if (!auth.token) return;
+    if (!session.token) return;
     try {
-      const res = await apiClient.claimPassTier(auth.token, tier);
-      auth.setProfile(res.profile);
+      const res = await apiClient.claimPassTier(session.token, tier);
+      session.setProfile(res.profile);
       setStatusMsg(`Battle Pass Tier ${tier} reward claimed!`);
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : 'Claim failed');
@@ -92,10 +101,10 @@ export function WebsitePage() {
   };
 
   const handleSkin = async (skinId: string) => {
-    if (!auth.token) return;
+    if (!session.token) return;
     try {
-      const res = await apiClient.selectSkin(auth.token, skinId);
-      auth.setProfile(res.profile);
+      const res = await apiClient.selectSkin(session.token, skinId);
+      session.setProfile(res.profile);
       setStatusMsg(res.action === 'unlocked' ? 'Skin unlocked & equipped!' : 'Skin equipped!');
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : 'Action failed');
@@ -105,7 +114,7 @@ export function WebsitePage() {
   const handleFeedback = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await apiClient.submitFeedback(fbType, auth.profile?.username ?? 'Guest', fbText);
+      await apiClient.submitFeedback(fbType, session.profile?.username ?? 'Survivor', fbText);
       setFbText('');
       setStatusMsg('Report sent to server! Thank you.');
     } catch (err) {
@@ -113,10 +122,10 @@ export function WebsitePage() {
     }
   };
 
-  const profile = auth.profile;
+  const profile = session.profile;
 
   return (
-    <section className="screen screen--full portal-screen" aria-label="Battle Royale Hub Website">
+    <section className="screen screen--full portal-screen" aria-label="Battle Royale Hub">
       <header className="top-nav">
         <div className="top-nav__left">
           <button type="button" className="nav-pill" onClick={() => setScreen('home')}>
@@ -125,7 +134,7 @@ export function WebsitePage() {
           </button>
           <div className="hud-title-badge">
             <span className="brand-chip__dot" />
-            <span>BATTLE ROYALE HUB</span>
+            <span>BATTLE ROYALE HUB · NO LOGIN</span>
           </div>
         </div>
         <div className="top-nav__actions">
@@ -141,7 +150,7 @@ export function WebsitePage() {
           [
             ['about', 'About & Features'],
             ['leaderboard', 'Leaderboard'],
-            ['account', profile ? `Profile (${profile.username})` : 'Login / Register'],
+            ['stats', profile ? `Stats (${profile.username})` : 'Player Stats'],
             ['rewards', 'Rewards & Pass'],
             ['support', 'Support & Notes'],
             ['legal', 'Terms & Privacy'],
@@ -166,12 +175,12 @@ export function WebsitePage() {
         {tab === 'about' && (
           <div className="portal-grid">
             <div className="lobby-panel">
-              <span className="eyebrow">ORIGINAL CARTOON 3D BRAND</span>
+              <span className="eyebrow">ORIGINAL CARTOON 3D · INSTANT PLAY</span>
               <h2>About Battle Royale</h2>
               <p className="lobby-desc">
-                Battle Royale is an original, browser-based low-poly 3D survival game featuring five handcrafted island regions, four uniquely animated heroes, six distinct weapon classes, airdrops, driveable buggies, shrinking safe zones, and authoritative Colyseus multiplayer.
+                Jump straight in with zero sign-up or login. Battle across five unlockable maps, five uniquely animated human heroes, a 5-level campaign culminating in the giant boss COLOSSUS, six weapon classes, vehicles, airdrops, spatial 3D Web Audio music &amp; SFX, and cross-platform Colyseus multiplayer.
               </p>
-              <h3>Game Modes &amp; Roadmap</h3>
+              <h3>Game Modes</h3>
               <div className="portal-list">
                 {GAME_MODES_REGISTRY.map((m) => (
                   <div key={m.id} className="portal-item-row">
@@ -189,7 +198,7 @@ export function WebsitePage() {
 
             <div className="lobby-panel">
               <span className="eyebrow">ROSTER &amp; MAPS</span>
-              <h3>Playable Heroes</h3>
+              <h3>Playable Heroes (5)</h3>
               <div className="lobby-char-grid">
                 {CHARACTERS.map((c) => (
                   <div key={c.id} className="lobby-char-btn" style={{ '--char-accent': c.accentColor, '--char-glow': c.glowColor } as CSSProperties}>
@@ -223,7 +232,7 @@ export function WebsitePage() {
           <div className="lobby-panel">
             <div className="lobby-room-head">
               <div>
-                <span className="eyebrow">SERVER-VALIDATED RANKINGS</span>
+                <span className="eyebrow">SERVER-VALIDATED ANONYMOUS RANKINGS</span>
                 <h2>Leaderboard</h2>
               </div>
               <div className="portal-controls-row">
@@ -252,7 +261,7 @@ export function WebsitePage() {
             {lbError && <div className="lobby-error">{lbError}</div>}
             {lbRows.length === 0 ? (
               <p className="lobby-desc">
-                No registered accounts with recorded matches yet. Register in the Account tab and play a real match to appear here!
+                No completed matches recorded yet. Play an online match to appear on the rankings!
               </p>
             ) : (
               <div className="lb-table">
@@ -273,50 +282,37 @@ export function WebsitePage() {
           </div>
         )}
 
-        {tab === 'account' && (
+        {tab === 'stats' && (
           <div className="lobby-panel">
             {!profile ? (
-              <form className="auth-form" onSubmit={handleAuthSubmit}>
-                <div className="portal-controls-row">
-                  <button type="button" className={`pose-tab ${authMode === 'register' ? 'pose-tab--active' : ''}`} onClick={() => { setAuthMode('register'); auth.clearError(); }}>
-                    REGISTER
-                  </button>
-                  <button type="button" className={`pose-tab ${authMode === 'login' ? 'pose-tab--active' : ''}`} onClick={() => { setAuthMode('login'); auth.clearError(); }}>
-                    LOGIN
-                  </button>
-                </div>
-                {auth.error && <div className="lobby-error">{auth.error}</div>}
-                {authMode === 'register' ? (
-                  <>
-                    <label className="modal-label">Username</label>
-                    <input className="text-input" value={username} onChange={(e) => setUsername(e.target.value)} required placeholder="ShadowAce" />
-                    <label className="modal-label">Email</label>
-                    <input className="text-input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="you@example.com" />
-                  </>
-                ) : (
-                  <>
-                    <label className="modal-label">Username or Email</label>
-                    <input className="text-input" value={identifier} onChange={(e) => setIdentifier(e.target.value)} required />
-                  </>
-                )}
-                <label className="modal-label">Password (salted scrypt hashed server-side)</label>
-                <input className="text-input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={6} />
-                <button type="submit" className="btn btn--cyan" disabled={auth.loading}>
-                  {auth.loading ? 'Please wait...' : authMode === 'register' ? 'Create Account' : 'Sign In'}
-                </button>
-              </form>
+              <p className="lobby-desc">
+                Anonymous session connects automatically when the multiplayer server is reachable. You can still play Solo, Campaign, and Boss battles anytime!
+              </p>
             ) : (
               <div>
                 <div className="lobby-room-head">
                   <div>
-                    <span className="eyebrow">ID: {profile.id}</span>
+                    <span className="eyebrow">ANONYMOUS PLAYER ID: {profile.id}</span>
                     <h2>{profile.username}</h2>
-                    <small style={{ color: '#9eb9d6' }}>{profile.email}</small>
+                    <small style={{ color: '#9eb9d6' }}>
+                      No email or password stored · Session saved automatically
+                    </small>
                   </div>
-                  <button type="button" className="btn btn--ghost" onClick={auth.logout}>
-                    Logout
-                  </button>
                 </div>
+
+                <form className="lobby-join-row" style={{ marginTop: 12, marginBottom: 16 }} onSubmit={handleRename}>
+                  <input
+                    className="text-input"
+                    value={nameInput}
+                    maxLength={18}
+                    onChange={(e) => setNameInput(e.target.value)}
+                    placeholder="Display Name"
+                    aria-label="Display Name"
+                  />
+                  <button type="submit" className="btn btn--cyan">
+                    Update Name
+                  </button>
+                </form>
 
                 <div className="results-stats-grid">
                   <div><small>LEVEL</small><strong>{profile.level}</strong></div>
@@ -359,10 +355,10 @@ export function WebsitePage() {
         {tab === 'rewards' && (
           <div className="portal-grid">
             <div className="lobby-panel">
-              <span className="eyebrow">PHASE 8 · FAIR COSMETICS ONLY</span>
+              <span className="eyebrow">FAIR COSMETICS ONLY</span>
               <h3>Daily Missions</h3>
               {!profile ? (
-                <p className="lobby-desc">Sign in under the Account tab to track and claim server-validated daily missions.</p>
+                <p className="lobby-desc">Connect to the game server to track and claim server-validated daily missions automatically.</p>
               ) : (
                 <div className="portal-list">
                   {profile.missions.map((m) => (
@@ -503,13 +499,13 @@ export function WebsitePage() {
             <span className="eyebrow">TERMS, PRIVACY &amp; CONTACT</span>
             <h2>Terms of Play &amp; Privacy Notice</h2>
             <p className="lobby-desc">
-              <strong>Original IP:</strong> All heroes, maps, weapons, and UI are original designs. Do not redistribute copyrighted third-party assets.
+              <strong>No Accounts Required:</strong> Battle Royale does not ask for emails, passwords, phone numbers, or social logins.
             </p>
             <p className="lobby-desc">
-              <strong>Privacy &amp; Telemetry:</strong> Only minimal gameplay stats (username, salted-hashed password, XP, match summaries, and anonymous aggregate match duration/error counts) are stored. Passwords are never stored in plain text and no third-party advertising trackers are used.
+              <strong>Minimal Data Stored:</strong> Only an anonymous server-generated player ID, optional chosen display name, gameplay stats (XP, level, coins, unlocked maps, match summaries), and optional feedback reports are stored. No third-party advertising trackers or payment SDKs are bundled.
             </p>
             <p className="lobby-desc">
-              <strong>Contact:</strong> Use the Support tab to submit bug reports or feedback directly to the server.
+              <strong>Original IP &amp; Audio:</strong> All heroes, maps, weapons, UI, and built-in procedural Web Audio tracks are original designs.
             </p>
           </div>
         )}

@@ -12,7 +12,7 @@ import { PlayerController } from '../game/player/PlayerController';
 import { createInitialPlayerState } from '../game/player/PlayerPhysics';
 import { TrainingTargetsGroup } from '../game/targets/TrainingTarget';
 import { useQualitySettings } from '../hooks/useQualitySettings';
-import { useAuthStore } from '../store/useAuthStore';
+import { useSessionStore } from '../store/useSessionStore';
 import { useGameStore } from '../store/useGameStore';
 import { useMapStore } from '../store/useMapStore';
 
@@ -26,7 +26,7 @@ export function PlayPage() {
   const selectedMapId = useMapStore((s) => s.selectedMapId);
   const loadingMapId = useMapStore((s) => s.loadingMapId);
   const loadingProgress = useMapStore((s) => s.loadingProgress);
-  const profile = useAuthStore((s) => s.profile);
+  const profile = useSessionStore((s) => s.profile);
   const activeMapId = isMapUnlocked(selectedMapId, profile?.level ?? 1)
     ? selectedMapId
     : 'green-valley';

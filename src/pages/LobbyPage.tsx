@@ -5,7 +5,7 @@ import { MAP_DEFINITION_MAP, isMapUnlocked } from '../game/maps/mapConfig';
 import type { CharacterId } from '../game/types';
 import { multiplayerClient } from '../multiplayer/ColyseusClient';
 import { useMultiplayerStore } from '../multiplayer/useMultiplayerStore';
-import { useAuthStore } from '../store/useAuthStore';
+import { useSessionStore } from '../store/useSessionStore';
 import { useGameStore } from '../store/useGameStore';
 import { useMapStore } from '../store/useMapStore';
 
@@ -21,8 +21,8 @@ export function LobbyPage() {
   const confirmSelectedCharacter = useGameStore((s) => s.confirmSelectedCharacter);
 
   const mp = useMultiplayerStore();
-  const authToken = useAuthStore((s) => s.token);
-  const profile = useAuthStore((s) => s.profile);
+  const authToken = useSessionStore((s) => s.token);
+  const profile = useSessionStore((s) => s.profile);
   const selectedMapId = useMapStore((s) => s.selectedMapId);
   const playerLevel = profile?.level ?? 1;
   const safeSelectedMap = isMapUnlocked(selectedMapId, playerLevel) ? selectedMapId : 'green-valley';

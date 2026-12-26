@@ -1,5 +1,5 @@
 import {
-  ALL_PLAYER_COLLIDERS,
+  getActiveMapColliders,
   getSupportGroundHeight,
   resolvePlayerCollisions,
 } from '../player/PlayerCollision';
@@ -28,8 +28,9 @@ export function hasLineOfSight(ax: number, az: number, bx: number, bz: number): 
   const invX = Math.abs(dx) > 1e-5 ? 1 / dx : 1e9;
   const invZ = Math.abs(dz) > 1e-5 ? 1 / dz : 1e9;
 
-  for (let i = 0; i < ALL_PLAYER_COLLIDERS.length; i++) {
-    const col = ALL_PLAYER_COLLIDERS[i];
+  const colliders = getActiveMapColliders();
+  for (let i = 0; i < colliders.length; i++) {
+    const col = colliders[i];
     // Low barricades (< 1.7m) don't fully block standing eye line-of-sight
     if (col.size[1] < 1.7) continue;
     const [cx, , cz] = col.position;
@@ -57,8 +58,9 @@ function findCoverPoint(ex: number, ez: number, px: number, pz: number): [number
   let bestZ = ez;
   let found = false;
 
-  for (let i = 0; i < ALL_PLAYER_COLLIDERS.length; i++) {
-    const col = ALL_PLAYER_COLLIDERS[i];
+  const colliders = getActiveMapColliders();
+  for (let i = 0; i < colliders.length; i++) {
+    const col = colliders[i];
     const [cx, , cz] = col.position;
     const distToEnemy = Math.hypot(cx - ex, cz - ez);
     if (distToEnemy > 18) continue;

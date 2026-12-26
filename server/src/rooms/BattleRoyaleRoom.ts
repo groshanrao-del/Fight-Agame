@@ -23,8 +23,8 @@ import {
   PlayerState,
   SupplyItemState,
 } from '../schemas/BattleRoyaleState';
-import { verifySessionToken } from '../services/AuthService';
-import { recordAuthoritativeMatchResult } from '../services/ProgressionService';
+import { sanitizeDisplayName, verifySessionToken } from '../services/SessionService';
+import { COSMETIC_SKINS, recordAuthoritativeMatchResult } from '../services/ProgressionService';
 import { AirdropSystem } from '../systems/AirdropSystem';
 import {
   applyAuthoritativeDamage,
@@ -186,22 +186,35 @@ export class BattleRoyaleRoom extends Room<BattleRoyaleState> {
 
     this.onMessage('select_character', (client, payload: { characterId?: string; skinId?: string }) => {
       const player = this.state.players.get(client.sessionId);
-      if (!player || !payload?.characterId || !ALLOWED_CHARACTERS.has(payload.characterId)) return;
+      const rt = this.runtimeMap.get(client.sessionId);
+      if (!player || !rt || this.isRateLimited(rt, 'select_character', 12)) return;
+      if (this.state.phase !== 'waiting') return; // Lock character model/hitbox once match starts!
+      if (!payload?.characterId || !ALLOWED_CHARACTERS.has(payload.characterId)) return;
       player.characterId = payload.characterId;
       if (payload.skinId && typeof payload.skinId === 'string') {
-        player.skinId = payload.skinId.slice(0, 16);
+        const validSkin = COSMETIC_SKINS.some((s) => s.id === payload.skinId);
+        if (validSkin) {
+          const user = player.userId ? db.getUserById(player.userId) : undefined;
+          if (!user || user.unlockedSkins.includes(payload.skinId) || payload.skinId === 'default') {
+            player.skinId = payload.skinId;
+          }
+        }
       }
     });
 
     this.onMessage('set_name', (client, payload: { name?: string }) => {
       const player = this.state.players.get(client.sessionId);
-      if (!player || typeof payload?.name !== 'string') return;
-      player.name = payload.name.trim().slice(0, 18) || 'Guest';
+      const rt = this.runtimeMap.get(client.sessionId);
+      if (!player || !rt || this.isRateLimited(rt, 'set_name', 8)) return;
+      if (typeof payload?.name !== 'string') return;
+      player.name = sanitizeDisplayName(payload.name, player.name);
     });
 
     this.onMessage('select_map', (client, payload: { mapId?: string }) => {
       const player = this.state.players.get(client.sessionId);
-      if (!player || !player.isHost) {
+      const rt = this.runtimeMap.get(client.sessionId);
+      if (!player || !rt || this.isRateLimited(rt, 'select_map', 10)) return;
+      if (!player.isHost) {
         client.send('error_msg', { message: 'Only the room host can select the match map.' });
         return;
       }
@@ -263,6 +276,7 @@ export class BattleRoyaleRoom extends Room<BattleRoyaleState> {
       const player = this.state.players.get(client.sessionId);
       if (!player || !player.isHost || this.state.phase !== 'ended') return;
       this.matchRewardsRecorded = false;
+      this.hazardTickAccum = 0;
       this.matchManager.returnToLobby(this.state);
       this.populateSupplies();
       this.safeZoneSystem.reset(this.state);
@@ -302,12 +316,16 @@ export class BattleRoyaleRoom extends Room<BattleRoyaleState> {
       const rt = this.runtimeMap.get(client.sessionId);
       if (!player || !rt || !payload) return;
       if (this.isRateLimited(rt, 'fire', 35)) return;
+      const dx = Number(payload.dx);
+      const dy = Number(payload.dy);
+      const dz = Number(payload.dz);
+      if (!Number.isFinite(dx) || !Number.isFinite(dy) || !Number.isFinite(dz)) return;
 
       const res = processServerShot(
         this.state,
         player,
         rt,
-        { x: Number(payload.dx), y: Number(payload.dy), z: Number(payload.dz) },
+        { x: dx, y: dy, z: dz },
         this.vehicleSystem
       );
 
@@ -383,12 +401,13 @@ export class BattleRoyaleRoom extends Room<BattleRoyaleState> {
     this.onMessage('dodge', (client, payload: { dirX?: number; dirZ?: number }) => {
       const player = this.state.players.get(client.sessionId);
       const rt = this.runtimeMap.get(client.sessionId);
-      if (!player || !rt || !player.alive || player.vehicleId || rt.dodgeCooldown > 0) return;
-      const dx = Number(payload?.dirX ?? 0);
-      const dz = Number(payload?.dirZ ?? -1);
-      const mag = Math.hypot(dx, dz) || 1;
-      rt.dodgeDirX = dx / mag;
-      rt.dodgeDirZ = dz / mag;
+      if (!player || !rt || this.isRateLimited(rt, 'dodge', 12) || !player.alive || player.vehicleId || rt.dodgeCooldown > 0) return;
+      const rawX = Number(payload?.dirX ?? 0);
+      const rawZ = Number(payload?.dirZ ?? -1);
+      if (!Number.isFinite(rawX) || !Number.isFinite(rawZ)) return;
+      const mag = Math.hypot(rawX, rawZ) || 1;
+      rt.dodgeDirX = rawX / mag;
+      rt.dodgeDirZ = rawZ / mag;
       rt.dodgeTimer = 0.36;
       rt.dodgeCooldown = 0.85;
       player.animState = 'DODGE';
@@ -397,7 +416,8 @@ export class BattleRoyaleRoom extends Room<BattleRoyaleState> {
     // Vehicle enter/exit toggle
     this.onMessage('vehicle_toggle', (client) => {
       const player = this.state.players.get(client.sessionId);
-      if (!player || !player.alive) return;
+      const rt = this.runtimeMap.get(client.sessionId);
+      if (!player || !rt || this.isRateLimited(rt, 'vehicle_toggle', 8) || !player.alive) return;
       const msg = this.vehicleSystem.toggleEnterExit(this.state, player);
       if (msg) client.send('pickup_ok', { label: msg });
     });
@@ -405,7 +425,8 @@ export class BattleRoyaleRoom extends Room<BattleRoyaleState> {
     // Airdrop claim
     this.onMessage('claim_airdrop', (client) => {
       const player = this.state.players.get(client.sessionId);
-      if (!player || !player.alive) return;
+      const rt = this.runtimeMap.get(client.sessionId);
+      if (!player || !rt || this.isRateLimited(rt, 'claim_airdrop', 8) || !player.alive) return;
       const msg = this.airdropSystem.tryClaim(this.state, player);
       if (msg) {
         this.broadcast('match_event', { text: `${player.name} claimed the Airdrop!` });
@@ -416,7 +437,8 @@ export class BattleRoyaleRoom extends Room<BattleRoyaleState> {
     // Authoritative pickup collection (prevents double-collect by two players!)
     this.onMessage('pickup_supply', (client, payload: { supplyId?: string }) => {
       const player = this.state.players.get(client.sessionId);
-      if (!player || !player.alive || !payload?.supplyId) return;
+      const rt = this.runtimeMap.get(client.sessionId);
+      if (!player || !rt || this.isRateLimited(rt, 'pickup_supply', 16) || !player.alive || !payload?.supplyId) return;
       const item = this.state.supplies.get(payload.supplyId);
       if (!item || item.collected) return;
 
@@ -471,6 +493,7 @@ export class BattleRoyaleRoom extends Room<BattleRoyaleState> {
         } else {
           this.state.phase = 'starting';
           this.startingTimer = 1.2;
+          this.hazardTickAccum = 0;
           this.populateSupplies();
           this.safeZoneSystem.reset(this.state);
           this.airdropSystem.reset(this.state);
@@ -575,20 +598,31 @@ export class BattleRoyaleRoom extends Room<BattleRoyaleState> {
     const player = new PlayerState();
     player.sessionId = client.sessionId;
 
-    // Optional verified account link (guest play always allowed)
+    // Optional verified anonymous session link (never requires login or password!)
     const verifiedUid = verifySessionToken(options?.authToken);
     if (verifiedUid) {
+      // Prevent duplicate active sessions for the same anonymous player in one room!
+      let duplicateFound = false;
+      this.state.players.forEach((existing) => {
+        if (existing.userId === verifiedUid && existing.connected) {
+          duplicateFound = true;
+        }
+      });
+      if (duplicateFound) {
+        db.recordSuspiciousAction(`Duplicate active session join blocked: ${verifiedUid}`);
+        throw new Error('You are already connected to this match from another tab or device.');
+      }
       const user = db.getUserById(verifiedUid);
       if (user) {
         player.userId = user.id;
-        player.name = user.username;
+        player.name = sanitizeDisplayName(user.username, `Survivor-${client.sessionId.slice(0, 4).toUpperCase()}`);
         player.skinId = user.equippedSkin;
       }
     }
 
     if (!player.userId) {
-      const rawName = typeof options?.name === 'string' ? options.name.trim() : '';
-      player.name = rawName.slice(0, 18) || `Guest-${client.sessionId.slice(0, 4).toUpperCase()}`;
+      const rawName = typeof options?.name === 'string' ? options.name : '';
+      player.name = sanitizeDisplayName(rawName, `Survivor-${client.sessionId.slice(0, 4).toUpperCase()}`);
     }
 
     player.characterId =
