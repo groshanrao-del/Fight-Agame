@@ -174,7 +174,7 @@ export function CombatHUD() {
           </button>
           <button
             type="button"
-            className="mini-action-btn mini-action-btn--warn"
+            className="mini-action-btn mini-action-btn--warn hud-desktop-only"
             onClick={() => dispatchCombatCommand({ type: 'testDamage', amount: 25 })}
             title="Test armor absorption & healing"
           >

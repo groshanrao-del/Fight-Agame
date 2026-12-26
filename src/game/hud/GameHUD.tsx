@@ -10,6 +10,7 @@ import { CombatHUD } from './CombatHUD';
 export function GameHUD() {
   const playerName = useGameStore((s) => s.playerName);
   const selectedCharacterId = useGameStore((s) => s.selectedCharacterId);
+  const activeSlot = useGameStore((s) => s.combatSnapshot.activeSlot);
   const hud = useGameStore((s) => s.hudSnapshot);
   const paused = useGameStore((s) => s.paused);
   const setPaused = useGameStore((s) => s.setPaused);
@@ -35,7 +36,7 @@ export function GameHUD() {
         </div>
 
         <div className="game-hud__top-right pointer-auto">
-          <div className="hud-phase-pill">
+          <div className="hud-phase-pill hud-desktop-only">
             <span>{hud.pointerLocked ? 'MOUSE LOCKED · ESC' : 'DBL-CLICK TO LOCK MOUSE · LMB FIRE'}</span>
           </div>
           <button
@@ -58,19 +59,7 @@ export function GameHUD() {
 
       {/* Phase 3 Combat HUD (Crosshair, Hitmarker, Vitals, Weapon Slots, Toasts, Inventory) */}
       <CombatHUD />
-      <MobileControls
-        onJump={() => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' }))}
-        onCrouch={() => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC' }))}
-        onReload={() => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyR' }))}
-        onFire={() => {
-          window.dispatchEvent(new MouseEvent('mousedown', { button: 0 }));
-          window.setTimeout(() => window.dispatchEvent(new MouseEvent('mouseup', { button: 0 })), 80);
-        }}
-        onAimToggle={() => {
-          window.dispatchEvent(new MouseEvent('mousedown', { button: 2 }));
-          window.setTimeout(() => window.dispatchEvent(new MouseEvent('mouseup', { button: 2 })), 300);
-        }}
-      />
+      <MobileControls activeSlot={activeSlot} />
 
       {/* Bottom Compact Identity Strip + Keys Hint */}
       <footer className="game-hud__bottom game-hud__bottom--compact">

@@ -256,16 +256,44 @@ export function SettingsModal() {
               </label>
               <label className="slider-row">
                 <div className="slider-row__head">
+                  <span>Joystick Size</span>
+                  <span>{Math.round(settings.touchJoystickScale * 100)}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={0.7}
+                  max={1.4}
+                  step={0.05}
+                  value={settings.touchJoystickScale}
+                  onChange={(e) => updateSettings({ touchJoystickScale: Number(e.target.value) })}
+                />
+              </label>
+              <label className="slider-row">
+                <div className="slider-row__head">
                   <span>Touch Button Scale</span>
                   <span>{Math.round(settings.touchButtonScale * 100)}%</span>
                 </div>
                 <input
                   type="range"
-                  min={0.8}
-                  max={1.25}
+                  min={0.75}
+                  max={1.3}
                   step={0.05}
                   value={settings.touchButtonScale}
                   onChange={(e) => updateSettings({ touchButtonScale: Number(e.target.value) })}
+                />
+              </label>
+              <label className="slider-row">
+                <div className="slider-row__head">
+                  <span>Touch Control Opacity</span>
+                  <span>{Math.round(settings.touchButtonOpacity * 100)}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={0.35}
+                  max={1.0}
+                  step={0.05}
+                  value={settings.touchButtonOpacity}
+                  onChange={(e) => updateSettings({ touchButtonOpacity: Number(e.target.value) })}
                 />
               </label>
             </div>

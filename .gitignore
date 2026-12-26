@@ -21,6 +21,10 @@ server/data/
 _backup_phase3/
 _backup_phase4/
 
+# Local hosting link state
+.netlify/
+.vercel/
+
 # Logs & OS artifacts
 *.log
 .DS_Store

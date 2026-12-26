@@ -161,7 +161,9 @@ export interface GameSettings {
   touchHandedness: TouchHandedness;
   joystickSensitivity: number;
   touchCameraSensitivity: number;
+  touchJoystickScale: number;
   touchButtonScale: number;
+  touchButtonOpacity: number;
   keyBindings: Partial<Record<BindableAction, string>>;
 }
 

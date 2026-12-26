@@ -143,16 +143,22 @@ export function ThirdPersonCamera({
       { x: forwardX, y: -sinPitch, z: forwardZ }
     );
 
-    // Subtle dynamic FOV feedback for sprint, slide, aim, and sniper scope zoom
+    // Subtle dynamic FOV feedback for sprint, slide, aim, sniper scope zoom,
+    // plus responsive portrait widening so horizontal sightlines stay clear on phones
     if (camera instanceof THREE.PerspectiveCamera) {
       const aimOverride = useGameStore.getState().combatSnapshot.aimFovOverride;
-      const targetFov = ps.isAiming
+      const baseTargetFov = ps.isAiming
         ? (aimOverride ?? CAMERA_CONFIG.aimFov)
         : ps.slideTimer > 0
           ? CAMERA_CONFIG.slideFov
           : ps.movementMode === 'SPRINT'
             ? CAMERA_CONFIG.sprintFov
             : CAMERA_CONFIG.baseFov;
+      const portraitBoost =
+        camera.aspect < 1 && !ps.isAiming
+          ? Math.min(22, (1 - camera.aspect) * 34)
+          : 0;
+      const targetFov = baseTargetFov + portraitBoost;
       const nextFov = camera.fov + (targetFov - camera.fov) * (1 - Math.exp(-9.5 * dt));
       if (Math.abs(nextFov - camera.fov) > 0.02) {
         camera.fov = nextFov;

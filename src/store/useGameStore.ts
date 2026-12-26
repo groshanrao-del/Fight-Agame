@@ -32,13 +32,15 @@ const DEFAULT_SETTINGS: GameSettings = {
   musicEnabled: true,
   sfxEnabled: true,
   masterVolume: 0.75,
-  musicVolume: 0.35,
+  musicVolume: 1.0,
   sfxVolume: 0.85,
   batterySaver: false,
   touchHandedness: 'right',
   joystickSensitivity: 1.0,
   touchCameraSensitivity: 1.0,
+  touchJoystickScale: 1.0,
   touchButtonScale: 1.0,
+  touchButtonOpacity: 0.78,
   keyBindings: {},
 };
 

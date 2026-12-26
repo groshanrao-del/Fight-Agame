@@ -1,18 +1,24 @@
-import { type CSSProperties, type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { soundFx } from '../game/effects/SoundEffects';
 import { virtualTouchInput } from '../game/input/InputManager';
 import { useDeviceProfile } from '../game/platform/deviceDetection';
+import type { WeaponSlotKey } from '../game/types';
 import { useGameStore } from '../store/useGameStore';
 
 interface MobileControlsProps {
-  onFire?: () => void;
-  onJump?: () => void;
-  onCrouch?: () => void;
-  onReload?: () => void;
-  onAimToggle?: () => void;
+  /** Active weapon slot for the cycle-weapon (`SWP`) button across solo/campaign/multiplayer. */
+  activeSlot?: WeaponSlotKey;
 }
 
-const TOUCH_OFFSET_KEY = 'br-touch-layout-v1';
+const TOUCH_OFFSET_KEY = 'br-touch-layout-v2';
+const JOYSTICK_DEAD_ZONE = 0.14;
+const SLOT_CYCLE: WeaponSlotKey[] = ['primary', 'secondary', 'melee'];
 
 interface TouchOffsets {
   joystickX: number;
@@ -39,24 +45,21 @@ function loadOffsets(): TouchOffsets {
 }
 
 /**
- * Full Cross-Platform Multitouch Battle Royale Controls (Phones & Tablets):
+ * Ergonomic Two-Thumb Cross-Platform Touch Controls (Phones & Tablets):
+ * - Single authoritative input path via `virtualTouchInput` (zero duplicate events).
  * - Simultaneous multitouch via independent `pointerId` tracking:
- *   Move (analog virtual joystick), Swipe-Look (free camera touch zone),
- *   Fire (hold/tap), Aim/ADS toggle, Jump, Crouch/Slide, Sprint lock,
- *   Reload, Interact/Pickup, Heal, Grenade SFX cue, Weapon Slots (1/2/3),
- *   Inventory, Fullscreen toggle & Menu.
- * - Left-handed & Right-handed layout mirror, adjustable button scale,
- *   joystick & touch-camera sensitivity, plus drag-to-reposition edit mode.
- * - Zero interference with desktop keyboard/mouse controls.
+ *   Left side: Analog Joystick (with dead zone + auto-sprint rim), Sprint Lock, Secondary Fire.
+ *   Right side: Curved translucent circular combat arc (FIRE, ADS, JMP, CRCH, RLD, SWP, PICK, HEAL, GRND).
+ * - Full-viewport swipe-to-look zone behind controls (`touch-action: none`).
+ * - Customizable Left/Right handedness, Joystick Size, Button Size, Button Opacity,
+ *   Sensitivity, and drag-to-reposition EDIT mode saved locally.
  */
-export function MobileControls({
-  onReload,
-}: MobileControlsProps) {
+export function MobileControls({ activeSlot = 'primary' }: MobileControlsProps) {
   const device = useDeviceProfile();
   const settings = useGameStore((s) => s.settings);
-  const setInventoryOpen = useGameStore((s) => s.setInventoryOpen);
+  const paused = useGameStore((s) => s.paused);
   const inventoryOpen = useGameStore((s) => s.inventoryOpen);
-  const setPaused = useGameStore((s) => s.setPaused);
+  const setInventoryOpen = useGameStore((s) => s.setInventoryOpen);
 
   const [aimOn, setAimOn] = useState(false);
   const [sprintOn, setSprintOn] = useState(false);
@@ -69,9 +72,16 @@ export function MobileControls({
 
   const joyPointerIdRef = useRef<number | null>(null);
   const joyOriginRef = useRef({ x: 0, y: 0 });
+  const firePointerIdRef = useRef<number | null>(null);
   const lookPointerIdRef = useRef<number | null>(null);
   const lookLastRef = useRef({ x: 0, y: 0 });
-  const dragClusterRef = useRef<{ kind: 'joystick' | 'actions'; startX: number; startY: number; origX: number; origY: number } | null>(null);
+  const dragClusterRef = useRef<{
+    kind: 'joystick' | 'actions';
+    startX: number;
+    startY: number;
+    origX: number;
+    origY: number;
+  } | null>(null);
 
   useEffect(() => {
     return () => {
@@ -79,13 +89,31 @@ export function MobileControls({
     };
   }, []);
 
-  const showTouch = device.hasTouch && (device.deviceType === 'phone' || device.deviceType === 'tablet');
-  if (!showTouch) return null;
+  // Reset held buttons cleanly whenever pause/inventory opens so nothing sticks
+  useEffect(() => {
+    if (paused || inventoryOpen) {
+      virtualTouchInput.fireDown = false;
+      virtualTouchInput.moveX = 0;
+      virtualTouchInput.moveZ = 0;
+      firePointerIdRef.current = null;
+      joyPointerIdRef.current = null;
+      setKnobPos({ x: 0, y: 0 });
+    }
+  }, [paused, inventoryOpen]);
+
+  const showTouch =
+    device.hasTouch && (device.deviceType === 'phone' || device.deviceType === 'tablet');
+  if (!showTouch || paused || inventoryOpen) return null;
 
   const isLeftHanded = settings.touchHandedness === 'left';
   const isTablet = device.deviceType === 'tablet';
-  const maxRadius = isTablet ? 52 : 42;
-  const scale = Math.max(0.78, Math.min(1.3, settings.touchButtonScale * (isTablet ? 1.08 : 1.0)));
+  const joyScale = Math.max(0.7, Math.min(1.4, settings.touchJoystickScale ?? 1));
+  const btnScale = Math.max(
+    0.75,
+    Math.min(1.3, (settings.touchButtonScale ?? 1) * (isTablet ? 1.06 : 1))
+  );
+  const opacity = Math.max(0.35, Math.min(1, settings.touchButtonOpacity ?? 0.78));
+  const maxRadius = (isTablet ? 50 : 40) * joyScale;
 
   const saveOffsets = (next: TouchOffsets) => {
     setOffsets(next);
@@ -96,7 +124,32 @@ export function MobileControls({
     }
   };
 
-  // Virtual Joystick pointer handlers
+  const updateJoyVector = (cx: number, cy: number) => {
+    const dx = cx - joyOriginRef.current.x;
+    const dy = cy - joyOriginRef.current.y;
+    const dist = Math.hypot(dx, dy);
+    const clamped = Math.min(maxRadius, dist);
+    const angle = Math.atan2(dy, dx);
+    const kx = Math.cos(angle) * clamped;
+    const ky = Math.sin(angle) * clamped;
+    setKnobPos({ x: kx, y: ky });
+
+    const rawMag = clamped / maxRadius;
+    if (rawMag < JOYSTICK_DEAD_ZONE) {
+      virtualTouchInput.moveX = 0;
+      virtualTouchInput.moveZ = 0;
+      virtualTouchInput.sprint = sprintOn;
+      return;
+    }
+
+    const rescaled = (rawMag - JOYSTICK_DEAD_ZONE) / (1 - JOYSTICK_DEAD_ZONE);
+    const dirX = Math.cos(angle) * rescaled * settings.joystickSensitivity;
+    const dirZ = -Math.sin(angle) * rescaled * settings.joystickSensitivity;
+    virtualTouchInput.moveX = Math.max(-1, Math.min(1, dirX));
+    virtualTouchInput.moveZ = Math.max(-1, Math.min(1, dirZ));
+    virtualTouchInput.sprint = sprintOn || (dirZ > 0.88 && Math.abs(dirX) < 0.52);
+  };
+
   const onJoyDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     e.stopPropagation();
     if (editingLayout) {
@@ -113,27 +166,12 @@ export function MobileControls({
     if (joyPointerIdRef.current !== null) return;
     joyPointerIdRef.current = e.pointerId;
     const rect = e.currentTarget.getBoundingClientRect();
-    joyOriginRef.current = { x: rect.left + rect.width * 0.5, y: rect.top + rect.height * 0.5 };
+    joyOriginRef.current = {
+      x: rect.left + rect.width * 0.5,
+      y: rect.top + rect.height * 0.5,
+    };
     e.currentTarget.setPointerCapture(e.pointerId);
     updateJoyVector(e.clientX, e.clientY);
-  };
-
-  const updateJoyVector = (cx: number, cy: number) => {
-    const dx = cx - joyOriginRef.current.x;
-    const dy = cy - joyOriginRef.current.y;
-    const dist = Math.hypot(dx, dy);
-    const clamped = Math.min(maxRadius, dist);
-    const angle = Math.atan2(dy, dx);
-    const kx = Math.cos(angle) * clamped;
-    const ky = Math.sin(angle) * clamped;
-    setKnobPos({ x: kx, y: ky });
-
-    const normX = (kx / maxRadius) * settings.joystickSensitivity;
-    const normZ = (-ky / maxRadius) * settings.joystickSensitivity;
-    virtualTouchInput.moveX = Math.max(-1, Math.min(1, normX));
-    virtualTouchInput.moveZ = Math.max(-1, Math.min(1, normZ));
-    // Auto-sprint forward when joystick pushed far near rim
-    virtualTouchInput.sprint = sprintOn || (normZ > 0.85 && Math.abs(normX) < 0.55);
   };
 
   const onJoyMove = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -142,7 +180,7 @@ export function MobileControls({
       saveOffsets({
         ...offsets,
         joystickX: Math.max(-120, Math.min(120, d.origX + (e.clientX - d.startX))),
-        joystickY: Math.max(-120, Math.min(80, d.origY + (e.clientY - d.startY))),
+        joystickY: Math.max(-140, Math.min(60, d.origY + (e.clientY - d.startY))),
       });
       return;
     }
@@ -163,7 +201,22 @@ export function MobileControls({
     virtualTouchInput.sprint = sprintOn;
   };
 
-  // Free swipe-to-look touch camera pad
+  const onFireDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    if (editingLayout || firePointerIdRef.current !== null) return;
+    firePointerIdRef.current = e.pointerId;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    virtualTouchInput.fireDown = true;
+    virtualTouchInput.firePressedQueued = true;
+  };
+
+  const onFireUp = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    if (firePointerIdRef.current !== e.pointerId) return;
+    firePointerIdRef.current = null;
+    virtualTouchInput.fireDown = false;
+  };
+
   const onLookDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (editingLayout || lookPointerIdRef.current !== null) return;
     lookPointerIdRef.current = e.pointerId;
@@ -186,6 +239,13 @@ export function MobileControls({
     }
   };
 
+  const cycleWeapon = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    if (editingLayout) return;
+    const idx = SLOT_CYCLE.indexOf(activeSlot);
+    virtualTouchInput.slotRequest = SLOT_CYCLE[(idx + 1) % SLOT_CYCLE.length];
+  };
+
   const toggleFullscreen = () => {
     try {
       if (!document.fullscreenElement) {
@@ -198,21 +258,31 @@ export function MobileControls({
     }
   };
 
+  const rootStyle = {
+    '--touch-opacity': String(opacity),
+    '--joy-scale': String(joyScale),
+    '--btn-scale': String(btnScale),
+  } as CSSProperties;
+
   const joyStyle: CSSProperties = {
-    transform: `translate(${offsets.joystickX}px, ${offsets.joystickY}px) scale(${scale})`,
+    transform: `translate(${offsets.joystickX}px, ${offsets.joystickY}px) scale(${joyScale})`,
   };
+
   const actStyle: CSSProperties = {
-    transform: `translate(${offsets.actionsX}px, ${offsets.actionsY}px) scale(${scale})`,
+    transform: `translate(${offsets.actionsX}px, ${offsets.actionsY}px) scale(${btnScale})`,
   };
 
   return (
     <div
       className={`mobile-controls ${isLeftHanded ? 'mobile-controls--left' : ''} ${
         isTablet ? 'mobile-controls--tablet' : ''
-      } ${editingLayout ? 'mobile-controls--editing' : ''}`}
+      } ${device.isPortrait ? 'mobile-controls--portrait' : 'mobile-controls--landscape'} ${
+        editingLayout ? 'mobile-controls--editing' : ''
+      }`}
+      style={rootStyle}
       aria-label="Touch controls"
     >
-      {/* Invisible multitouch camera swipe look zone on open half */}
+      {/* Full open-area multitouch camera look pad (never intercepts buttons) */}
       <div
         className="touch-look-zone"
         onPointerDown={onLookDown}
@@ -221,12 +291,15 @@ export function MobileControls({
         onPointerCancel={onLookUp}
       />
 
-      {/* Top quick utility strip (slots, inventory, layout editor, fullscreen) */}
+      {/* Compact top-center utility bar tucked neatly beside top nav */}
       <div className="touch-top-bar">
-        <button type="button" className="t-chip" onClick={() => { virtualTouchInput.slotRequest = 'primary'; }}>1</button>
-        <button type="button" className="t-chip" onClick={() => { virtualTouchInput.slotRequest = 'secondary'; }}>2</button>
-        <button type="button" className="t-chip" onClick={() => { virtualTouchInput.slotRequest = 'melee'; }}>3</button>
-        <button type="button" className="t-chip" onClick={() => setInventoryOpen(!inventoryOpen)}>BAG</button>
+        <button
+          type="button"
+          className="t-chip"
+          onClick={() => setInventoryOpen(!inventoryOpen)}
+        >
+          BAG
+        </button>
         <button
           type="button"
           className={`t-chip ${editingLayout ? 't-chip--active' : ''}`}
@@ -239,22 +312,47 @@ export function MobileControls({
             FULL
           </button>
         )}
-        <button type="button" className="t-chip" onClick={() => setPaused(true)}>
-          ≡
-        </button>
       </div>
 
       {editingLayout && (
         <div className="touch-edit-banner">
-          Drag Joystick or Action Pad to customize ·{' '}
+          Drag joystick or combat pad ·{' '}
           <button type="button" onClick={() => saveOffsets(DEFAULT_OFFSETS)}>
             Reset
           </button>
         </div>
       )}
 
-      {/* Analog Virtual Joystick */}
+      {/* LEFT SIDE: Secondary Fire, Sprint Lock & Translucent Analog Joystick */}
       <div className="touch-joy-wrap" style={joyStyle}>
+        <div className="touch-left-extras">
+          <button
+            type="button"
+            className="t-circle t-circle--fire-alt"
+            aria-label="Secondary fire button"
+            onPointerDown={onFireDown}
+            onPointerUp={onFireUp}
+            onPointerCancel={onFireUp}
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+              <path d="M4 20L19 5M14 5h5v5" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            className={`t-sprint-pill ${sprintOn ? 't-circle--active' : ''}`}
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              if (editingLayout) return;
+              const next = !sprintOn;
+              setSprintOn(next);
+              virtualTouchInput.sprint = next;
+            }}
+          >
+            {sprintOn ? 'RUN ●' : 'RUN'}
+          </button>
+        </div>
+
         <div
           className="touch-joystick"
           onPointerDown={onJoyDown}
@@ -262,26 +360,15 @@ export function MobileControls({
           onPointerUp={onJoyUp}
           onPointerCancel={onJoyUp}
         >
+          <div className="touch-joystick__ring" />
           <div
             className="touch-joystick__knob"
             style={{ transform: `translate(${knobPos.x}px, ${knobPos.y}px)` }}
           />
         </div>
-        <button
-          type="button"
-          className={`m-btn m-btn--mini ${sprintOn ? 'm-btn--active' : ''}`}
-          onPointerDown={(e) => {
-            e.stopPropagation();
-            const next = !sprintOn;
-            setSprintOn(next);
-            virtualTouchInput.sprint = next;
-          }}
-        >
-          {sprintOn ? 'RUN ON' : 'SPRINT'}
-        </button>
       </div>
 
-      {/* Right Action Cluster (draggable in edit mode) */}
+      {/* RIGHT SIDE: Ergonomic Curved Translucent Two-Thumb Combat Arc */}
       <div
         className="mobile-actions"
         style={actStyle}
@@ -302,7 +389,7 @@ export function MobileControls({
           saveOffsets({
             ...offsets,
             actionsX: Math.max(-120, Math.min(120, d.origX + (e.clientX - d.startX))),
-            actionsY: Math.max(-120, Math.min(80, d.origY + (e.clientY - d.startY))),
+            actionsY: Math.max(-140, Math.min(60, d.origY + (e.clientY - d.startY))),
           });
         }}
         onPointerUp={() => {
@@ -311,27 +398,23 @@ export function MobileControls({
       >
         <button
           type="button"
-          className="m-btn m-btn--fire"
-          onPointerDown={(e) => {
-            e.stopPropagation();
-            if (editingLayout) return;
-            virtualTouchInput.fireDown = true;
-            virtualTouchInput.firePressedQueued = true;
-          }}
-          onPointerUp={(e) => {
-            e.stopPropagation();
-            virtualTouchInput.fireDown = false;
-          }}
-          onPointerCancel={() => {
-            virtualTouchInput.fireDown = false;
-          }}
+          className="t-circle t-circle--fire"
+          aria-label="Fire weapon"
+          onPointerDown={onFireDown}
+          onPointerUp={onFireUp}
+          onPointerCancel={onFireUp}
         >
-          FIRE
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <circle cx="12" cy="12" r="7" />
+            <path d="M12 2v5M12 17v5M2 12h5M17 12h5" />
+          </svg>
+          <span>FIRE</span>
         </button>
 
         <button
           type="button"
-          className={`m-btn ${aimOn ? 'm-btn--active' : ''}`}
+          className={`t-circle t-circle--ads ${aimOn ? 't-circle--active' : ''}`}
+          aria-label="Aim down sights"
           onPointerDown={(e) => {
             e.stopPropagation();
             if (editingLayout) return;
@@ -340,24 +423,26 @@ export function MobileControls({
             virtualTouchInput.aimHeld = next;
           }}
         >
-          ADS
+          <span>ADS</span>
         </button>
 
         <button
           type="button"
-          className="m-btn"
+          className="t-circle t-circle--jump"
+          aria-label="Jump"
           onPointerDown={(e) => {
             e.stopPropagation();
             if (editingLayout) return;
             virtualTouchInput.jumpQueued = true;
           }}
         >
-          JUMP
+          <span>JMP</span>
         </button>
 
         <button
           type="button"
-          className={`m-btn ${crouchOn ? 'm-btn--active' : ''}`}
+          className={`t-circle t-circle--crouch ${crouchOn ? 't-circle--active' : ''}`}
+          aria-label="Crouch"
           onPointerDown={(e) => {
             e.stopPropagation();
             if (editingLayout) return;
@@ -366,56 +451,68 @@ export function MobileControls({
             virtualTouchInput.crouch = next;
           }}
         >
-          {crouchOn ? 'STAND' : 'CROUCH'}
+          <span>{crouchOn ? 'STD' : 'CRC'}</span>
         </button>
 
         <button
           type="button"
-          className="m-btn"
+          className="t-circle t-circle--reload"
+          aria-label="Reload weapon"
           onPointerDown={(e) => {
             e.stopPropagation();
             if (editingLayout) return;
             virtualTouchInput.reloadQueued = true;
-            onReload?.();
           }}
         >
-          RLD
+          <span>RLD</span>
         </button>
 
         <button
           type="button"
-          className="m-btn"
-          onPointerDown={(e) => {
-            e.stopPropagation();
-            if (editingLayout) return;
-            virtualTouchInput.interactQueued = true;
-          }}
+          className="t-circle t-circle--swap"
+          aria-label="Switch weapon"
+          onPointerDown={cycleWeapon}
         >
-          PICK
+          <span>SWP</span>
         </button>
 
         <button
           type="button"
-          className="m-btn"
+          className="t-circle t-circle--heal"
+          aria-label="Use healing item"
           onPointerDown={(e) => {
             e.stopPropagation();
             if (editingLayout) return;
             virtualTouchInput.healQueued = true;
           }}
         >
-          HEAL
+          <span>HEAL</span>
         </button>
 
         <button
           type="button"
-          className="m-btn"
+          className="t-circle t-circle--pick"
+          aria-label="Pick up or interact"
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            if (editingLayout) return;
+            virtualTouchInput.interactQueued = true;
+          }}
+        >
+          <span>PICK</span>
+        </button>
+
+        <button
+          type="button"
+          className="t-circle t-circle--grnd"
+          aria-label="Throw grenade cue"
           onPointerDown={(e) => {
             e.stopPropagation();
             if (editingLayout) return;
             soundFx.playGrenade();
           }}
         >
-          GRND
+          <span>GRN</span>
         </button>
       </div>
     </div>

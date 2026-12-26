@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { musicManager } from '../game/audio/MusicManager';
 import type { MusicTrackDefinition } from '../game/audio/musicTracks';
+import { useDeviceProfile } from '../game/platform/deviceDetection';
 import { useGameStore } from '../store/useGameStore';
 import { IconSettings } from './Icons';
 
@@ -21,6 +22,7 @@ export function MusicPlayerWidget() {
   const settings = useGameStore((s) => s.settings);
   const updateSettings = useGameStore((s) => s.updateSettings);
   const setSettingsOpen = useGameStore((s) => s.setSettingsOpen);
+  const device = useDeviceProfile();
 
   useEffect(() => {
     return musicManager.subscribe((next) => setTrack(next));
@@ -31,6 +33,11 @@ export function MusicPlayerWidget() {
   // Move slightly higher during live combat screens so it never crowds weapon slots
   const isGameplay =
     screen === 'play' || screen === 'multiplayer-play' || screen === 'campaign-play';
+
+  // Hide floating music pill on mobile/tablet during live gameplay (audio controls remain in Pause -> Settings)
+  if (isGameplay && (device.deviceType === 'phone' || device.deviceType === 'tablet')) {
+    return null;
+  }
 
   return (
     <div

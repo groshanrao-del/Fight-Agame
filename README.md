@@ -92,3 +92,21 @@ Open **`http://localhost:5173`** (or **`http://127.0.0.1:5173`** if using a prox
   - Map-Specific: `Emerald Breeze` (Green Valley), `Dune Mirage` (Desert Storm), `Whispering Pines` (Dark Forest), `Arctic Citadel` (Frozen Fortress), `Caldera Rising` (Volcano Island).
 - **SFX Coverage**: UI clicks, menu nav, character select, countdown ticks, footsteps, jump, land, gunfire (all 6 classes w/ 3D panning), reload, bullet impacts (3D), explosions, grenades, item pickups, vehicle engine pulse, parachute opening, safe zone warning, elimination, victory, defeat, level-up, and map unlock chimes.
 - **Asset Licensing & Custom Tracks**: All built-in compositions and SFX are original procedural Web Audio synthesis (zero copyrighted PUBG/Free Fire audio). Drop-in folders live under `public/audio/music/` and `public/audio/sfx/` — see [public/audio/README.md](public/audio/README.md) to attach licensed `.mp3`/`.ogg` tracks via `externalFileUrl`.
+- **Default Music Volume**: `100%` (`1.0` in `AudioEngine.ts` and `useGameStore.ts`, keeping the internal `* 0.42` mix bus scaling so music stays balanced beneath SFX).
+
+---
+
+## Mobile & Tablet Responsive Gameplay
+
+- **Device & Orientation Tagging**: `src/App.tsx` exposes `data-device="phone|tablet|desktop"`, `data-orientation="portrait|landscape"`, and `data-touch="true|false"` from `src/game/platform/deviceDetection.ts` (including viewport fallbacks for resized/emulated browsers without touch events).
+- **Dedicated Responsive HUDs**:
+  - Removed the duplicated Phase 3 CSS block and broken `position: static; width: 100%` mobile overrides in `src/styles/ui.css`.
+  - **Phone Landscape**: slim translucent bottom-center vitals + weapon dock clear of both thumbs, compact top-right circular radar (`84×84px`), desktop hints hidden.
+  - **Phone Portrait**: split translucent vitals + weapon bar positioned above the two-thumb controls, dynamic portrait FOV widening in `src/game/camera/ThirdPersonCamera.tsx`, and a dismissible Rotate to Landscape suggestion.
+  - **Tablet (Landscape & Portrait)**: roomy circular controls, `110×110px` top-right radar, and centered translucent dual-bar dock with quick `BND`/`MED`/`ARM` buttons.
+  - **Desktop**: full original HUD and keyboard/mouse layout preserved, with `MusicPlayerWidget` tucked clear of footer pills.
+- **Two-Thumb Translucent Touch Controls (`src/components/MobileControls.tsx`)**:
+  - Single authoritative `virtualTouchInput` path (removed duplicate synthetic `onFire`/`onReload` callbacks across `GameHUD`, `CampaignHUD`, and `MultiplayerHUD`).
+  - Analog joystick with `0.14` dead zone, auto-sprint rim, Sprint Lock toggle, and secondary Left Fire button.
+  - Ergonomic curved circular combat arc: `FIRE` (full-auto enabled across Solo, Campaign, and Multiplayer), `ADS`, `JMP`, `CRC`, `RLD`, `SWP` (cycle primary/secondary/melee), `HEAL`, `PICK`, and `GRN`.
+  - Customizable in **Settings**: Left/Right handedness, **Joystick Size**, **Touch Button Scale**, **Touch Control Opacity**, Joystick Sensitivity, Touch Camera Sensitivity, plus draggable `EDIT` mode (`localStorage` key `br-touch-layout-v2`).

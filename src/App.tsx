@@ -7,6 +7,7 @@ import { soundFx } from './game/effects/SoundEffects';
 import { registerKeyBindingProvider } from './game/input/InputManager';
 import { useDocumentTitle } from './hooks/useDocumentTitle';
 import { useMusicDirector } from './hooks/useMusicDirector';
+import { useDeviceProfile } from './game/platform/deviceDetection';
 import { useSessionStore } from './store/useSessionStore';
 import { useGameStore } from './store/useGameStore';
 
@@ -45,6 +46,7 @@ export function App() {
   const screen = useGameStore((s) => s.screen);
   const settings = useGameStore((s) => s.settings);
   const initSession = useSessionStore((s) => s.initSession);
+  const device = useDeviceProfile();
 
   useDocumentTitle(screen);
   useMusicDirector();
@@ -78,7 +80,12 @@ export function App() {
   ]);
 
   return (
-    <div className="app-root">
+    <div
+      className="app-root"
+      data-device={device.deviceType}
+      data-orientation={device.isPortrait ? 'portrait' : 'landscape'}
+      data-touch={device.hasTouch ? 'true' : 'false'}
+    >
       <Suspense fallback={<LoadingScreen />}>
         {screen === 'home' && <HomePage />}
         {screen === 'characters' && <CharacterSelectPage />}

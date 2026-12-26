@@ -76,6 +76,10 @@ export function detectDeviceProfile(): DeviceProfile {
     deviceType = 'phone';
   } else if (hasTouch && maxDim <= 1380) {
     deviceType = 'tablet';
+  } else if (maxDim <= 940 && minDim <= 520) {
+    deviceType = 'phone';
+  } else if (minDim >= 600 && maxDim >= 768 && maxDim <= 1180) {
+    deviceType = 'tablet';
   } else if (!hasTouch && minDim >= 600) {
     deviceType = 'desktop';
   }

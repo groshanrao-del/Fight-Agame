@@ -29,6 +29,7 @@ export function CampaignHUD({
   const selectedCharacterId = useGameStore((s) => s.selectedCharacterId);
   const playerName = useGameStore((s) => s.playerName);
   const hud = useGameStore((s) => s.hudSnapshot);
+  const activeSlot = useGameStore((s) => s.combatSnapshot.activeSlot);
   const setSettingsOpen = useGameStore((s) => s.setSettingsOpen);
   const setScreen = useGameStore((s) => s.setScreen);
 
@@ -136,19 +137,7 @@ export function CampaignHUD({
 
       {/* Shared Combat Crosshair, Hitmarker, Vitals, Slots & Notifications */}
       <CombatHUD />
-      <MobileControls
-        onJump={() => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' }))}
-        onCrouch={() => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC' }))}
-        onReload={() => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyR' }))}
-        onFire={() => {
-          window.dispatchEvent(new MouseEvent('mousedown', { button: 0 }));
-          window.setTimeout(() => window.dispatchEvent(new MouseEvent('mouseup', { button: 0 })), 80);
-        }}
-        onAimToggle={() => {
-          window.dispatchEvent(new MouseEvent('mousedown', { button: 2 }));
-          window.setTimeout(() => window.dispatchEvent(new MouseEvent('mouseup', { button: 2 })), 300);
-        }}
-      />
+      <MobileControls activeSlot={activeSlot} />
 
       {/* Bottom Identity & Controls */}
       <footer className="game-hud__bottom game-hud__bottom--compact">

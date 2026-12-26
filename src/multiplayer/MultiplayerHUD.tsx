@@ -1,6 +1,7 @@
 import { IconArrowLeft, IconSettings } from '../components/Icons';
 import { MobileControls } from '../components/MobileControls';
 import { CHARACTER_MAP } from '../game/characters/characterData';
+import { useDeviceProfile } from '../game/platform/deviceDetection';
 import type { CharacterId } from '../game/types';
 import { WEAPON_CONFIGS } from '../game/weapons/WeaponConfig';
 import { useGameStore } from '../store/useGameStore';
@@ -16,6 +17,7 @@ function formatTimer(seconds: number): string {
 
 export function MultiplayerHUD({ onLeaveToMenu }: { onLeaveToMenu: () => void }) {
   const mp = useMultiplayerStore();
+  const device = useDeviceProfile();
   const paused = useGameStore((s) => s.paused);
   const setPaused = useGameStore((s) => s.setPaused);
   const setSettingsOpen = useGameStore((s) => s.setSettingsOpen);
@@ -36,8 +38,8 @@ export function MultiplayerHUD({ onLeaveToMenu }: { onLeaveToMenu: () => void })
           : 0
     : 0;
 
-  // Radar minimap mapping (-76..+76 world coords -> 0..140px)
-  const mapSize = 136;
+  // Radar minimap mapping (-74..+74 world coords -> responsive square px)
+  const mapSize = device.deviceType === 'phone' ? 84 : device.deviceType === 'tablet' ? 110 : 136;
   const toMap = (coord: number) => ((coord + 74) / 148) * mapSize;
   const zoneR = (mp.safeZone.radius / 148) * mapSize * 2;
   const nextR = (mp.safeZone.nextRadius / 148) * mapSize * 2;
@@ -324,19 +326,7 @@ export function MultiplayerHUD({ onLeaveToMenu }: { onLeaveToMenu: () => void })
         </div>
       )}
 
-      <MobileControls
-        onJump={() => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' }))}
-        onCrouch={() => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC' }))}
-        onReload={() => multiplayerClient.send('reload')}
-        onFire={() => {
-          window.dispatchEvent(new MouseEvent('mousedown', { button: 0 }));
-          window.setTimeout(() => window.dispatchEvent(new MouseEvent('mouseup', { button: 0 })), 80);
-        }}
-        onAimToggle={() => {
-          window.dispatchEvent(new MouseEvent('mousedown', { button: 2 }));
-          window.setTimeout(() => window.dispatchEvent(new MouseEvent('mouseup', { button: 2 })), 300);
-        }}
-      />
+      <MobileControls activeSlot={me?.activeSlot ?? 'primary'} />
 
       {/* Pause Menu */}
       {paused && mp.phase !== 'ended' && (

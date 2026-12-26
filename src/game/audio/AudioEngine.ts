@@ -14,7 +14,7 @@ class CoreAudioEngine {
 
   public settings = {
     masterVolume: 0.75,
-    musicVolume: 0.35,
+    musicVolume: 1.0,
     sfxVolume: 0.85,
     muted: false,
     musicEnabled: true,

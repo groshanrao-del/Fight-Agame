@@ -15,7 +15,7 @@ import { combatVfx } from '../effects/CombatEffects';
 import { soundFx } from '../effects/SoundEffects';
 import { ArmorSystem } from '../health/ArmorSystem';
 import { HealthSystem } from '../health/HealthSystem';
-import { InputManager } from '../input/InputManager';
+import { InputManager, virtualTouchInput } from '../input/InputManager';
 import { InventorySystem } from '../inventory/InventorySystem';
 import {
   SupplyPickupsLayer,
@@ -800,7 +800,10 @@ export function PlayerController({
       ) {
         // Only fire freely when pointer-locked OR right-mouse aiming OR quick tap (prevents accidental firing during pure drag? Actually left-click shooting works immediately while aiming or locked OR clicking!)
         const fireAllowed =
-          input.pointerLocked || input.aimHeld || input.firePressed;
+          input.pointerLocked ||
+          input.aimHeld ||
+          input.firePressed ||
+          virtualTouchInput.fireDown;
         if (fireAllowed) {
           const check = weaponCtrlRef.current.consumeRoundAndCooldown(activeWeapon);
           if (check === 'ok') {
