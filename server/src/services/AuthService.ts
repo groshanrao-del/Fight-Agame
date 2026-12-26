@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { db, type MissionProgress, type UserRecord } from '../data/database';
+import { getUnlockedMapsForLevel } from '../data/mapData';
 
 const SESSION_SECRET =
   process.env.SESSION_SECRET ||
@@ -21,6 +22,7 @@ export interface PublicProfile {
   claimedPassTiers: number[];
   unlockedSkins: string[];
   equippedSkin: string;
+  unlockedMaps: string[];
   totalMatches: number;
   wins: number;
   eliminations: number;
@@ -106,6 +108,7 @@ export function toPublicProfile(user: UserRecord): PublicProfile {
     claimedPassTiers: user.claimedPassTiers,
     unlockedSkins: user.unlockedSkins,
     equippedSkin: user.equippedSkin,
+    unlockedMaps: getUnlockedMapsForLevel(user.level),
     totalMatches: user.totalMatches,
     wins: user.wins,
     eliminations: user.eliminations,
@@ -160,6 +163,7 @@ export function registerUser(
     claimedPassTiers: [],
     unlockedSkins: ['default'],
     equippedSkin: 'default',
+    unlockedMaps: getUnlockedMapsForLevel(1),
     totalMatches: 0,
     wins: 0,
     eliminations: 0,
@@ -200,8 +204,9 @@ export function loginUser(
   // Refresh daily missions automatically when a new day starts
   if (user.missions[0]?.dateKey !== getTodayKey()) {
     user.missions = generateDailyMissions();
-    db.setUser(user);
   }
+  user.unlockedMaps = getUnlockedMapsForLevel(user.level);
+  db.setUser(user);
 
   return { ok: true, token: signToken(user.id), profile: toPublicProfile(user) };
 }

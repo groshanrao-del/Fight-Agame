@@ -11,6 +11,8 @@ import {
   WATER_LEVEL,
   getTerrainHeight,
 } from '../environment/terrainMath';
+import { MAP_DEFINITION_MAP } from '../maps/mapConfig';
+import { getActiveMapId, getMapSupportGroundHeight, getMapTerrainHeight } from '../maps/mapTerrain';
 import type { ColliderBox, RegionDefinition } from '../types';
 
 /**
@@ -82,10 +84,22 @@ export function getActiveArenaOverride(): ArenaCollisionOverride | null {
   return activeArenaOverride;
 }
 
-/** Returns walkable ground elevation, accounting for boss arena, wooden pier, lake water floor, and ocean floor. */
+/** Returns active map colliders (Green Valley preserves Phase 1+2 colliders verbatim). */
+export function getActiveMapColliders(): ColliderBox[] {
+  const mapId = getActiveMapId();
+  if (mapId === 'green-valley') return ALL_PLAYER_COLLIDERS;
+  return MAP_DEFINITION_MAP[mapId].colliders;
+}
+
+/** Returns walkable ground elevation, accounting for boss arena, active map terrain, pier, ice lake & ocean floor. */
 export function getSupportGroundHeight(x: number, z: number): number {
   if (activeArenaOverride) {
     return activeArenaOverride.floorY;
+  }
+
+  const mapId = getActiveMapId();
+  if (mapId !== 'green-valley') {
+    return getMapSupportGroundHeight(mapId, x, z);
   }
 
   let ground = getTerrainHeight(x, z);
@@ -93,6 +107,11 @@ export function getSupportGroundHeight(x: number, z: number): number {
   // Lake Side wooden pier deck (matches LakeSide.tsx placement at x=19.8, z=29, width=10.5 centered +3.6)
   if (x >= 18.0 && x <= 28.8 && Math.abs(z - 29) <= 1.5) {
     ground = Math.max(ground, LAKE_LEVEL + 0.68);
+  }
+
+  // Valley wooden footbridge
+  if (Math.abs(x) <= 2.4 && z >= 29.5 && z <= 37.5) {
+    ground = Math.max(ground, 4.95);
   }
 
   // Shallow lake wading floor (prevents vanishing beneath the lake surface)
@@ -157,8 +176,9 @@ export function resolvePlayerCollisions(
     return;
   }
 
-  for (let i = 0; i < ALL_PLAYER_COLLIDERS.length; i++) {
-    const col = ALL_PLAYER_COLLIDERS[i];
+  const mapColliders = getActiveMapColliders();
+  for (let i = 0; i < mapColliders.length; i++) {
+    const col = mapColliders[i];
     const [cx, cy, cz] = col.position;
     const [sx, sy, sz] = col.size;
 
@@ -337,8 +357,9 @@ export function resolveCameraClip(
     return out;
   }
 
-  for (let i = 0; i < ALL_PLAYER_COLLIDERS.length; i++) {
-    const col = ALL_PLAYER_COLLIDERS[i];
+  const camColliders = getActiveMapColliders();
+  for (let i = 0; i < camColliders.length; i++) {
+    const col = camColliders[i];
     const [cx, cy, cz] = col.position;
     const [sx, sy, sz] = col.size;
     const hx = (col.shape === 'cylinder' ? sx : sx * 0.5) + padding;
@@ -353,7 +374,8 @@ export function resolveCameraClip(
   out.copy(pivot).addScaledVector(_camDir, bestDist);
 
   // Sample terrain along the arm so hills don't occlude the player
-  const groundAtCam = getTerrainHeight(out.x, out.z) + terrainClearance;
+  const activeMap = getActiveMapId();
+  const groundAtCam = getMapTerrainHeight(activeMap, out.x, out.z) + terrainClearance;
   if (out.y < groundAtCam) {
     out.y = groundAtCam;
   }

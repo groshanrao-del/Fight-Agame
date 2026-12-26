@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { getTerrainHeight } from '../environment/terrainMath';
+import { getSupportGroundHeight } from '../player/PlayerCollision';
 import type { AmmoType, ConsumableType } from '../types';
 import { CONSUMABLE_CONFIGS } from './HealingItems';
 
@@ -26,7 +26,7 @@ const AMMO_COLORS: Record<Exclude<AmmoType, 'none'>, string> = {
 
 function SingleSupplyPickup({ item }: { item: WorldSupplyPickup }) {
   const floatRef = useRef<THREE.Group>(null);
-  const y = useMemo(() => getTerrainHeight(item.x, item.z), [item.x, item.z]);
+  const y = useMemo(() => getSupportGroundHeight(item.x, item.z), [item.x, item.z]);
 
   const color =
     item.kind.category === 'ammo'

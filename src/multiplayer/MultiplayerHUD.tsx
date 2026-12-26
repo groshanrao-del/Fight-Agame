@@ -66,7 +66,7 @@ export function MultiplayerHUD({ onLeaveToMenu }: { onLeaveToMenu: () => void })
         </div>
 
         <div className="game-hud__top-right pointer-auto">
-          <div className="hud-phase-pill">ROOM: {mp.roomCode}</div>
+          <div className="hud-phase-pill">{mp.mapName} · {mp.roomCode}</div>
           <button
             type="button"
             className="nav-pill nav-pill--icon"
@@ -89,6 +89,13 @@ export function MultiplayerHUD({ onLeaveToMenu }: { onLeaveToMenu: () => void })
       {me && me.alive && !me.inSafeZone && (mp.phase === 'active' || mp.phase === 'shrinking') && (
         <div className="zone-warning">
           WARNING: OUTSIDE SAFE ZONE · -{mp.safeZone.damagePerSecond} HP/s
+        </div>
+      )}
+
+      {/* Volcanic Environmental Hazard Warning */}
+      {me && me.alive && me.inHazardZone && (mp.phase === 'active' || mp.phase === 'shrinking') && (
+        <div className="zone-warning zone-warning--lava">
+          DANGER: VOLCANIC LAVA ZONE! MOVE TO SOLID GROUND!
         </div>
       )}
 

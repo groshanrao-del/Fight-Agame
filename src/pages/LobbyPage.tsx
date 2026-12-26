@@ -1,11 +1,13 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { IconArrowLeft, IconCheck, IconPlay, IconSettings } from '../components/Icons';
 import { CHARACTERS, CHARACTER_MAP } from '../game/characters/characterData';
+import { MAP_DEFINITION_MAP, isMapUnlocked } from '../game/maps/mapConfig';
 import type { CharacterId } from '../game/types';
 import { multiplayerClient } from '../multiplayer/ColyseusClient';
 import { useMultiplayerStore } from '../multiplayer/useMultiplayerStore';
 import { useAuthStore } from '../store/useAuthStore';
 import { useGameStore } from '../store/useGameStore';
+import { useMapStore } from '../store/useMapStore';
 
 /**
  * Part 9 Multiplayer Lobby, Private Room Code Creation/Joining & Public Matchmaking.
@@ -20,6 +22,11 @@ export function LobbyPage() {
 
   const mp = useMultiplayerStore();
   const authToken = useAuthStore((s) => s.token);
+  const profile = useAuthStore((s) => s.profile);
+  const selectedMapId = useMapStore((s) => s.selectedMapId);
+  const playerLevel = profile?.level ?? 1;
+  const safeSelectedMap = isMapUnlocked(selectedMapId, playerLevel) ? selectedMapId : 'green-valley';
+  const roomMapDef = MAP_DEFINITION_MAP[mp.mapId] ?? MAP_DEFINITION_MAP['green-valley'];
   const [joinCode, setJoinCode] = useState('');
   const [copied, setCopied] = useState(false);
 
@@ -166,7 +173,7 @@ export function LobbyPage() {
                   type="button"
                   className="btn btn--cyan"
                   disabled={mp.status === 'connecting'}
-                  onClick={() => multiplayerClient.quickMatch(playerName, selectedCharacterId, authToken)}
+                  onClick={() => multiplayerClient.quickMatch(playerName, selectedCharacterId, authToken, safeSelectedMap)}
                 >
                   <IconPlay size={18} />
                   <span>{mp.status === 'connecting' ? 'CONNECTING...' : 'QUICK MATCH (PUBLIC)'}</span>
@@ -176,9 +183,17 @@ export function LobbyPage() {
                   type="button"
                   className="btn btn--ghost"
                   disabled={mp.status === 'connecting'}
-                  onClick={() => multiplayerClient.createPrivateRoom(playerName, selectedCharacterId, authToken)}
+                  onClick={() => multiplayerClient.createPrivateRoom(playerName, selectedCharacterId, authToken, safeSelectedMap)}
                 >
                   CREATE PRIVATE ROOM
+                </button>
+
+                <button
+                  type="button"
+                  className="btn btn--ghost"
+                  onClick={() => setScreen('maps')}
+                >
+                  MAP: {MAP_DEFINITION_MAP[safeSelectedMap].name} (LVL {MAP_DEFINITION_MAP[safeSelectedMap].requiredLevel})
                 </button>
               </div>
 
@@ -233,6 +248,21 @@ export function LobbyPage() {
                 <div className="lobby-count-badge">
                   {mp.players.length} / {mp.maxPlayers}
                 </div>
+              </div>
+
+              <div className="lobby-map-banner" style={{ '--lvl-accent': roomMapDef.accentColor } as CSSProperties}>
+                <div>
+                  <small>SYNCHRONIZED ROOM MAP</small>
+                  <strong>{roomMapDef.name}</strong>
+                  <span>{roomMapDef.weatherLabel} · {roomMapDef.features.slice(0, 3).join(' · ')}</span>
+                </div>
+                {isHost ? (
+                  <button type="button" className="mini-action-btn" onClick={() => setScreen('maps')}>
+                    CHANGE MAP
+                  </button>
+                ) : (
+                  <span className="ready-tag ready-tag--yes">SYNCED</span>
+                )}
               </div>
 
               <div className="lobby-roster">

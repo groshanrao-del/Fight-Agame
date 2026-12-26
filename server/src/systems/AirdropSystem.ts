@@ -1,5 +1,5 @@
 import { SERVER_BALANCE } from '../config/balanceConfig';
-import { getSupportGroundHeight } from '../data/worldData';
+import { getMapSupportGroundHeightServer, isServerMapId } from '../data/mapData';
 import type { BattleRoyaleState, PlayerState } from '../schemas/BattleRoyaleState';
 
 /**
@@ -36,10 +36,11 @@ export class AirdropSystem {
     const zPos = Math.max(-38, Math.min(38, z.centerZ + Math.sin(angle) * dist));
 
     const drop = state.airdrop;
+    const mapId = isServerMapId(state.mapId) ? state.mapId : 'green-valley';
     drop.id = `airdrop-${this.dropCount}`;
     drop.x = Number(x.toFixed(2));
     drop.z = Number(zPos.toFixed(2));
-    drop.groundY = getSupportGroundHeight(drop.x, drop.z);
+    drop.groundY = getMapSupportGroundHeightServer(mapId, drop.x, drop.z);
     drop.y = drop.groundY + SERVER_BALANCE.airdrop.spawnAltitude;
     drop.landed = false;
     drop.opened = false;

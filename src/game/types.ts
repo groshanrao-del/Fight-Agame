@@ -7,7 +7,8 @@ export type AppScreen =
   | 'multiplayer-play'
   | 'portal'
   | 'levels'
-  | 'campaign-play';
+  | 'campaign-play'
+  | 'maps';
 
 export type CharacterId = 'nova' | 'shadow' | 'blaze' | 'titan' | 'ghost';
 

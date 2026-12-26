@@ -34,6 +34,9 @@ const LevelSelectPage = lazy(() =>
 const CampaignPlayPage = lazy(() =>
   import('./pages/CampaignPlayPage').then((m) => ({ default: m.CampaignPlayPage }))
 );
+const MapSelectPage = lazy(() =>
+  import('./pages/MapSelectPage').then((m) => ({ default: m.MapSelectPage }))
+);
 
 export function App() {
   const screen = useGameStore((s) => s.screen);
@@ -86,6 +89,7 @@ export function App() {
         {screen === 'portal' && <WebsitePage />}
         {screen === 'levels' && <LevelSelectPage />}
         {screen === 'campaign-play' && <CampaignPlayPage />}
+        {screen === 'maps' && <MapSelectPage />}
       </Suspense>
 
       <SettingsModal />

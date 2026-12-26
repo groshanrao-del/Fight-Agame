@@ -1,12 +1,11 @@
 import { SERVER_BALANCE } from '../config/balanceConfig';
-import { getSupportGroundHeight } from '../data/worldData';
+import {
+  SERVER_MAP_DEFS,
+  getMapSupportGroundHeightServer,
+  isServerMapId,
+} from '../data/mapData';
 import { BattleRoyaleState, PlayerState, VehicleState } from '../schemas/BattleRoyaleState';
 import { resolveHorizontalCollisions } from './PhysicsSystem';
-
-const VEHICLE_SPAWNS = [
-  { id: 'buggy-gv', name: 'VALLEY BUGGY', x: -13, z: 27, yaw: Math.PI * 0.5 },
-  { id: 'buggy-dt', name: 'DESERT RUNNER', x: -33, z: 12, yaw: 0 },
-];
 
 export interface VehicleInput {
   throttle: number; // -1..1
@@ -20,14 +19,16 @@ export interface VehicleInput {
  */
 export class VehicleSystem {
   public reset(state: BattleRoyaleState): void {
+    const mapId = isServerMapId(state.mapId) ? state.mapId : 'green-valley';
+    const spawns = SERVER_MAP_DEFS[mapId].vehicleSpawns;
     state.vehicles.clear();
-    VEHICLE_SPAWNS.forEach((sp) => {
+    spawns.forEach((sp) => {
       const v = new VehicleState();
       v.id = sp.id;
       v.name = sp.name;
       v.x = sp.x;
       v.z = sp.z;
-      v.y = getSupportGroundHeight(sp.x, sp.z);
+      v.y = getMapSupportGroundHeightServer(mapId, sp.x, sp.z);
       v.yaw = sp.yaw;
       v.speed = 0;
       v.health = SERVER_BALANCE.vehicle.maxHealth;
@@ -54,10 +55,11 @@ export class VehicleSystem {
         const exitSide = player.vehicleSeat === 'driver' ? -2.2 : 2.2;
         const ex = v.x + Math.cos(v.yaw) * exitSide;
         const ez = v.z - Math.sin(v.yaw) * exitSide;
-        const safe = resolveHorizontalCollisions(ex, v.y, ez, 0.55, 2.0);
+        const mapId = isServerMapId(state.mapId) ? state.mapId : 'green-valley';
+        const safe = resolveHorizontalCollisions(ex, v.y, ez, 0.55, 2.0, mapId);
         player.x = safe.x;
         player.z = safe.z;
-        player.y = getSupportGroundHeight(safe.x, safe.z);
+        player.y = getMapSupportGroundHeightServer(mapId, safe.x, safe.z);
       }
       player.vehicleId = '';
       player.vehicleSeat = '';
@@ -119,9 +121,10 @@ export class VehicleSystem {
         if (!sid) return;
         const occupant = state.players.get(sid);
         if (occupant) {
+          const mapId = isServerMapId(state.mapId) ? state.mapId : 'green-valley';
           occupant.vehicleId = '';
           occupant.vehicleSeat = '';
-          occupant.y = getSupportGroundHeight(occupant.x, occupant.z);
+          occupant.y = getMapSupportGroundHeightServer(mapId, occupant.x, occupant.z);
         }
       });
       v.driverId = '';
@@ -162,14 +165,15 @@ export class VehicleSystem {
       const fwdZ = -Math.cos(v.yaw);
       const nx = v.x + fwdX * v.speed * dt;
       const nz = v.z + fwdZ * v.speed * dt;
-      const resolved = resolveHorizontalCollisions(nx, v.y, nz, 1.55, 1.8);
+      const mapId = isServerMapId(state.mapId) ? state.mapId : 'green-valley';
+      const resolved = resolveHorizontalCollisions(nx, v.y, nz, 1.55, 1.8, mapId);
 
       if (Math.hypot(resolved.x - nx, resolved.z - nz) > 0.08) {
         v.speed *= -0.25;
       }
       v.x = resolved.x;
       v.z = resolved.z;
-      v.y = getSupportGroundHeight(v.x, v.z);
+      v.y = getMapSupportGroundHeightServer(mapId, v.x, v.z);
 
       // Keep occupants synced inside the vehicle
       [v.driverId, v.passengerId].forEach((sid, idx) => {

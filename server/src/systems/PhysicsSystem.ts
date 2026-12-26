@@ -1,8 +1,8 @@
 import {
-  ISLAND_WORLD_BOUNDARY_RADIUS,
-  SERVER_COLLIDERS,
-  getSupportGroundHeight,
-} from '../data/worldData';
+  SERVER_MAP_DEFS,
+  getMapSupportGroundHeightServer,
+  type ServerMapId,
+} from '../data/mapData';
 import { SERVER_CHARACTER_SPEEDS, type ServerCharacterId } from '../data/weaponData';
 import type { PlayerState } from '../schemas/BattleRoyaleState';
 
@@ -75,13 +75,16 @@ export function resolveHorizontalCollisions(
   y: number,
   z: number,
   radius = 0.48,
-  height = 2.05
+  height = 2.05,
+  mapId: ServerMapId = 'green-valley'
 ): { x: number; z: number } {
   let px = x;
   let pz = z;
+  const mapDef = SERVER_MAP_DEFS[mapId] ?? SERVER_MAP_DEFS['green-valley'];
+  const colliders = mapDef.colliders;
 
-  for (let i = 0; i < SERVER_COLLIDERS.length; i++) {
-    const col = SERVER_COLLIDERS[i];
+  for (let i = 0; i < colliders.length; i++) {
+    const col = colliders[i];
     const [cx, cy, cz] = col.position;
     const [sx, sy, sz] = col.size;
     if (y + height <= cy - sy * 0.5 || y >= cy + sy * 0.5) continue;
@@ -129,7 +132,7 @@ export function resolveHorizontalCollisions(
   }
 
   const distFromCenter = Math.hypot(px, pz);
-  const maxR = ISLAND_WORLD_BOUNDARY_RADIUS - 6.5;
+  const maxR = mapDef.boundaryRadius - 6.5;
   if (distFromCenter > maxR) {
     const s = maxR / distFromCenter;
     px *= s;
@@ -147,7 +150,8 @@ export function stepPlayerServerPhysics(
   player: PlayerState,
   rt: RuntimePlayerPhysics,
   input: PlayerInputPayload,
-  dt: number
+  dt: number,
+  mapId: ServerMapId = 'green-valley'
 ): void {
   if (!player.alive) {
     rt.vx = 0;
@@ -255,7 +259,8 @@ export function stepPlayerServerPhysics(
     player.y,
     player.z + rt.vz * dt,
     0.48,
-    player.crouching ? 1.25 : 2.05
+    player.crouching ? 1.25 : 2.05,
+    mapId
   );
   player.x = resolved.x;
   player.z = resolved.z;
@@ -274,7 +279,7 @@ export function stepPlayerServerPhysics(
   rt.vy = Math.max(-36, rt.vy - 25.5 * dt);
   player.y += rt.vy * dt;
 
-  const groundY = getSupportGroundHeight(player.x, player.z);
+  const groundY = getMapSupportGroundHeightServer(mapId, player.x, player.z);
   if (player.y <= groundY) {
     player.y = groundY;
     rt.vy = 0;

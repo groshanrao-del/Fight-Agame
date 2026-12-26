@@ -44,6 +44,7 @@ export interface UserProfile {
   claimedPassTiers: number[];
   unlockedSkins: string[];
   equippedSkin: string;
+  unlockedMaps: string[];
   totalMatches: number;
   wins: number;
   eliminations: number;

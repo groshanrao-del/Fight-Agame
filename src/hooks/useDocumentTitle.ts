@@ -11,6 +11,7 @@ const TITLES: Record<AppScreen, string> = {
   portal: 'Website & Leaderboards — BATTLE ROYALE',
   levels: 'Campaign Levels — BATTLE ROYALE',
   'campaign-play': 'Mission Active — BATTLE ROYALE',
+  maps: 'Map Progression — BATTLE ROYALE',
 };
 
 export function useDocumentTitle(screen: AppScreen): void {

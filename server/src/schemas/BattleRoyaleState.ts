@@ -39,6 +39,7 @@ export class PlayerState extends Schema {
   @type('boolean') alive: boolean = true;
   @type('boolean') connected: boolean = true;
   @type('boolean') inSafeZone: boolean = true;
+  @type('boolean') inHazardZone: boolean = false;
 
   // Weapon & ammo (server-authoritative)
   @type('string') activeSlot: string = 'primary';
@@ -119,6 +120,8 @@ export class VehicleState extends Schema {
 
 export class BattleRoyaleState extends Schema {
   @type('string') roomCode: string = '';
+  @type('string') mapId: string = 'green-valley';
+  @type('string') mapName: string = 'GREEN VALLEY';
   @type('boolean') isPrivate: boolean = false;
   @type('string') hostSessionId: string = '';
   @type('string') phase: string = 'waiting';

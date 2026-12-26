@@ -43,6 +43,14 @@ export function MainMenuOverlay() {
           <button
             type="button"
             className="nav-pill"
+            onClick={() => setScreen('maps')}
+          >
+            <IconMap size={16} />
+            <span>Maps (1–5)</span>
+          </button>
+          <button
+            type="button"
+            className="nav-pill"
             onClick={() => setScreen('environment')}
           >
             <IconMap size={16} />
@@ -97,6 +105,15 @@ export function MainMenuOverlay() {
                 <span>CAMPAIGN &amp; BOSS</span>
               </span>
               <span className="btn__phase-tag">5 LEVELS</span>
+            </button>
+
+            <button
+              type="button"
+              className="btn btn--ghost"
+              onClick={() => setScreen('maps')}
+            >
+              <IconMap size={16} />
+              <span>SELECT MAP</span>
             </button>
 
             <button

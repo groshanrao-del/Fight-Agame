@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { getTerrainHeight } from '../game/environment/terrainMath';
+import { getMapSupportGroundHeight } from '../game/maps/mapTerrain';
 import { CONSUMABLE_CONFIGS } from '../game/items/HealingItems';
 import { WEAPON_CONFIGS } from '../game/weapons/WeaponConfig';
 import type { ConsumableType, WeaponId } from '../game/types';
@@ -10,7 +10,8 @@ import { useMultiplayerStore } from './useMultiplayerStore';
 
 function SyncedSupplyMesh({ item }: { item: SyncedSupplyItem }) {
   const spinRef = useRef<THREE.Group>(null);
-  const y = useMemo(() => getTerrainHeight(item.x, item.z), [item.x, item.z]);
+  const mapId = useMultiplayerStore((s) => s.mapId);
+  const y = useMemo(() => getMapSupportGroundHeight(mapId, item.x, item.z), [mapId, item.x, item.z]);
 
   let color = '#36d1ff';
   if (item.category === 'ammo') {

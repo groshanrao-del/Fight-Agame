@@ -1,4 +1,8 @@
-import { SERVER_SPAWN_POINTS, getSupportGroundHeight } from '../data/worldData';
+import {
+  SERVER_MAP_DEFS,
+  getMapSupportGroundHeightServer,
+  isServerMapId,
+} from '../data/mapData';
 import type { BattleRoyaleState } from '../schemas/BattleRoyaleState';
 import { createRuntimePhysics, type RuntimePlayerPhysics } from './PhysicsSystem';
 
@@ -53,8 +57,9 @@ export class MatchManager {
     state: BattleRoyaleState,
     runtimeMap: Map<string, RuntimePlayerPhysics>
   ): void {
+    const mapId = isServerMapId(state.mapId) ? state.mapId : 'green-valley';
     // Shuffle spawn slots so matches feel varied while keeping wide separation
-    const pool = [...SERVER_SPAWN_POINTS].sort(() => Math.random() - 0.5);
+    const pool = [...SERVER_MAP_DEFS[mapId].spawns].sort(() => Math.random() - 0.5);
     let idx = 0;
     state.players.forEach((player) => {
       const sp = pool[idx % pool.length];
@@ -62,7 +67,8 @@ export class MatchManager {
 
       player.x = sp.x;
       player.z = sp.z;
-      player.y = getSupportGroundHeight(sp.x, sp.z);
+      player.y = getMapSupportGroundHeightServer(mapId, sp.x, sp.z);
+      player.inHazardZone = false;
       player.yaw = sp.yaw;
       player.pitch = 0;
       player.grounded = true;

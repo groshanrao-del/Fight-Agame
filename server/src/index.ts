@@ -5,6 +5,12 @@ import cors from 'cors';
 import { Server } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { db } from './data/database';
+import {
+  ALLOWED_MAP_IDS,
+  MAP_UNLOCK_LEVELS,
+  SERVER_MAP_DEFS,
+  getUnlockedMapsForLevel,
+} from './data/mapData';
 import { roomCodeManager } from './managers/RoomCodeManager';
 import { BattleRoyaleRoom } from './rooms/BattleRoyaleRoom';
 import {
@@ -66,6 +72,27 @@ app.get('/health', (_req, res) => {
     game: 'BATTLE ROYALE',
     phase: 12,
     uptime: Math.round(process.uptime()),
+  });
+});
+
+// Canonical server map progression catalog
+app.get('/api/maps', (req, res) => {
+  const auth = req.headers.authorization || '';
+  const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+  const uid = verifySessionToken(token);
+  const user = uid ? db.getUserById(uid) : undefined;
+  const level = user?.level ?? 1;
+  const unlocked = getUnlockedMapsForLevel(level);
+  res.json({
+    ok: true,
+    playerLevel: level,
+    unlockedMaps: unlocked,
+    maps: ALLOWED_MAP_IDS.map((id) => ({
+      id,
+      name: SERVER_MAP_DEFS[id].name,
+      requiredLevel: MAP_UNLOCK_LEVELS[id],
+      unlocked: unlocked.includes(id),
+    })),
   });
 });
 

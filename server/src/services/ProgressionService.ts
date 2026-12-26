@@ -1,4 +1,5 @@
 import { db, type UserRecord } from '../data/database';
+import { getUnlockedMapsForLevel } from '../data/mapData';
 import {
   generateDailyMissions,
   getTodayKey,
@@ -61,6 +62,7 @@ function applyXp(user: UserRecord, gain: number): number {
     levelsGained += 1;
     user.coins += 75; // Level-up bonus coins
   }
+  user.unlockedMaps = getUnlockedMapsForLevel(user.level);
   return levelsGained;
 }
 

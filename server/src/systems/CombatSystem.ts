@@ -4,7 +4,11 @@ import {
   SERVER_WEAPONS,
   type ServerWeaponId,
 } from '../data/weaponData';
-import { SERVER_COLLIDERS, getTerrainHeight } from '../data/worldData';
+import {
+  SERVER_MAP_DEFS,
+  getMapTerrainHeightServer,
+  isServerMapId,
+} from '../data/mapData';
 import type { BattleRoyaleState, PlayerState, VehicleState } from '../schemas/BattleRoyaleState';
 import type { RuntimePlayerPhysics } from './PhysicsSystem';
 import type { VehicleSystem } from './VehicleSystem';
@@ -227,8 +231,11 @@ export function processServerShot(
     let hitVeh: VehicleState | null = null;
     let isHeadshot = false;
 
-    for (let i = 0; i < SERVER_COLLIDERS.length; i++) {
-      const col = SERVER_COLLIDERS[i];
+    const mapId = isServerMapId(state.mapId) ? state.mapId : 'green-valley';
+    const colliders = SERVER_MAP_DEFS[mapId].colliders;
+
+    for (let i = 0; i < colliders.length; i++) {
+      const col = colliders[i];
       const [cx, cy, cz] = col.position;
       const [sx, sy, sz] = col.size;
       const hx = col.shape === 'cylinder' ? sx : sx * 0.5;
@@ -239,7 +246,7 @@ export function processServerShot(
     }
 
     for (let d = 1.2; d < bestDist; d += 1.8) {
-      if (oy + dy * d <= getTerrainHeight(ox + dx * d, oz + dz * d)) {
+      if (oy + dy * d <= getMapTerrainHeightServer(mapId, ox + dx * d, oz + dz * d)) {
         bestDist = Math.max(0.2, d - 0.9);
         break;
       }

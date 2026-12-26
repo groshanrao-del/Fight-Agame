@@ -1,3 +1,4 @@
+import { SERVER_MAP_DEFS, isServerMapId } from '../data/mapData';
 import type { BattleRoyaleState, PlayerState } from '../schemas/BattleRoyaleState';
 import { applyAuthoritativeDamage } from './CombatSystem';
 
@@ -28,10 +29,12 @@ export class SafeZoneSystem {
   private damageTickAccum = 0;
 
   public reset(state: BattleRoyaleState): void {
+    const mapId = isServerMapId(state.mapId) ? state.mapId : 'green-valley';
+    const mapDef = SERVER_MAP_DEFS[mapId];
     const z = state.safeZone;
     z.centerX = 0;
     z.centerZ = 0;
-    z.radius = 70;
+    z.radius = mapDef.initialZoneRadius;
     z.stage = 1;
     z.shrinking = false;
     z.phaseTimer = ZONE_STAGES[0].waitSeconds;

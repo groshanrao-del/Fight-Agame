@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { getTerrainHeight } from '../environment/terrainMath';
+import { getSupportGroundHeight } from '../player/PlayerCollision';
 import type { WeaponId } from '../types';
 import { WEAPON_CONFIGS } from './WeaponConfig';
 
@@ -19,7 +19,7 @@ interface WeaponPickupsLayerProps {
 
 function SingleWeaponPickup({ drop }: { drop: WorldWeaponDrop }) {
   const spinRef = useRef<THREE.Group>(null);
-  const y = useMemo(() => getTerrainHeight(drop.x, drop.z), [drop.x, drop.z]);
+  const y = useMemo(() => getSupportGroundHeight(drop.x, drop.z), [drop.x, drop.z]);
   const def = WEAPON_CONFIGS[drop.weaponId];
 
   useFrame(({ clock }) => {

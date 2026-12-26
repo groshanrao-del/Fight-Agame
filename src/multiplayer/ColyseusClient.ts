@@ -2,6 +2,7 @@ import { Client, type Room } from 'colyseus.js';
 import * as THREE from 'three';
 import { combatVfx } from '../game/effects/CombatEffects';
 import { soundFx } from '../game/effects/SoundEffects';
+import { MAP_DEFINITION_MAP, type MapId } from '../game/maps/mapConfig';
 import type { CharacterId, WeaponSlotKey } from '../game/types';
 import type {
   MatchPhase,
@@ -80,6 +81,7 @@ class MultiplayerService {
           alive: Boolean(p.alive),
           connected: Boolean(p.connected),
           inSafeZone: Boolean(p.inSafeZone),
+          inHazardZone: Boolean(p.inHazardZone),
           activeSlot: (p.activeSlot || 'primary') as WeaponSlotKey,
           activeWeaponId: p.activeWeaponId || 'assault-rifle',
           primaryWeaponId: p.primaryWeaponId || 'assault-rifle',
@@ -169,8 +171,13 @@ class MultiplayerService {
       : null;
 
     const sz = state.safeZone || {};
+    const resolvedMapId = (
+      state.mapId && state.mapId in MAP_DEFINITION_MAP ? state.mapId : 'green-valley'
+    ) as MapId;
     return {
       roomCode: state.roomCode || '',
+      mapId: resolvedMapId,
+      mapName: state.mapName || MAP_DEFINITION_MAP[resolvedMapId].name,
       isPrivate: Boolean(state.isPrivate),
       hostSessionId: state.hostSessionId || '',
       phase: (state.phase || 'waiting') as MatchPhase,
@@ -355,7 +362,12 @@ class MultiplayerService {
     }
   }
 
-  public async quickMatch(name: string, characterId: CharacterId, authToken?: string | null): Promise<boolean> {
+  public async quickMatch(
+    name: string,
+    characterId: CharacterId,
+    authToken?: string | null,
+    mapId: MapId = 'green-valley'
+  ): Promise<boolean> {
     try {
       await this.leaveRoom();
       useMultiplayerStore.getState().setConnection('connecting', null);
@@ -364,6 +376,7 @@ class MultiplayerService {
         characterId,
         authToken: authToken ?? undefined,
         isPrivate: false,
+        mapId,
       });
       this.bindRoom(room);
       return true;
@@ -377,7 +390,12 @@ class MultiplayerService {
     }
   }
 
-  public async createPrivateRoom(name: string, characterId: CharacterId, authToken?: string | null): Promise<boolean> {
+  public async createPrivateRoom(
+    name: string,
+    characterId: CharacterId,
+    authToken?: string | null,
+    mapId: MapId = 'green-valley'
+  ): Promise<boolean> {
     try {
       await this.leaveRoom();
       useMultiplayerStore.getState().setConnection('connecting', null);
@@ -386,6 +404,7 @@ class MultiplayerService {
         characterId,
         authToken: authToken ?? undefined,
         isPrivate: true,
+        mapId,
       });
       this.bindRoom(room);
       return true;

@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { MapId } from '../game/maps/mapConfig';
 import type {
   KillFeedEntry,
   MatchPhase,
@@ -29,6 +30,8 @@ interface MultiplayerState {
   errorMessage: string | null;
   roomId: string | null;
   roomCode: string;
+  mapId: MapId;
+  mapName: string;
   isPrivate: boolean;
   mySessionId: string | null;
   hostSessionId: string;
@@ -58,6 +61,8 @@ interface MultiplayerState {
   setPingMs: (pingMs: number) => void;
   applyStateSnapshot: (payload: {
     roomCode: string;
+    mapId: MapId;
+    mapName: string;
     isPrivate: boolean;
     hostSessionId: string;
     phase: MatchPhase;
@@ -92,6 +97,8 @@ export const useMultiplayerStore = create<MultiplayerState>((set) => ({
   errorMessage: null,
   roomId: null,
   roomCode: '',
+  mapId: 'green-valley',
+  mapName: 'GREEN VALLEY',
   isPrivate: false,
   mySessionId: null,
   hostSessionId: '',
@@ -156,6 +163,8 @@ export const useMultiplayerStore = create<MultiplayerState>((set) => ({
       errorMessage: null,
       roomId: null,
       roomCode: '',
+      mapId: 'green-valley',
+      mapName: 'GREEN VALLEY',
       isPrivate: false,
       mySessionId: null,
       hostSessionId: '',

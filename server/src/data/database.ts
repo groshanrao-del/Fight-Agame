@@ -42,6 +42,7 @@ export interface UserRecord {
   claimedPassTiers: number[];
   unlockedSkins: string[];
   equippedSkin: string;
+  unlockedMaps: string[];
 
   // Aggregate Stats (server-validated from real matches only)
   totalMatches: number;

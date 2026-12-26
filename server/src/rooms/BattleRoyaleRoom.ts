@@ -9,7 +9,14 @@ import {
   SERVER_WEAPONS,
   type ServerWeaponId,
 } from '../data/weaponData';
-import { INITIAL_WORLD_SUPPLIES, SERVER_SPAWN_POINTS, getSupportGroundHeight } from '../data/worldData';
+import {
+  MAP_UNLOCK_LEVELS,
+  SERVER_MAP_DEFS,
+  generateRandomizedMapSupplies,
+  getMapSupportGroundHeightServer,
+  isServerMapId,
+  type ServerMapId,
+} from '../data/mapData';
 import { roomCodeManager } from '../managers/RoomCodeManager';
 import {
   BattleRoyaleState,
@@ -48,6 +55,7 @@ interface JoinOptions {
   authToken?: string;
   isPrivate?: boolean;
   roomCode?: string;
+  mapId?: string;
 }
 
 export class BattleRoyaleRoom extends Room<BattleRoyaleState> {
@@ -61,6 +69,24 @@ export class BattleRoyaleRoom extends Room<BattleRoyaleState> {
   private matchManager = new MatchManager(DEFAULT_COUNTDOWN);
   private startingTimer = 0;
   private matchRewardsRecorded = false;
+  private hazardTickAccum = 0;
+
+  private resolveValidatedMapId(requestedMapId: unknown, authToken?: string): { mapId: ServerMapId; rejectedReason?: string } {
+    const candidate: ServerMapId = isServerMapId(requestedMapId) ? requestedMapId : 'green-valley';
+    const required = MAP_UNLOCK_LEVELS[candidate];
+    if (required <= 1) return { mapId: candidate };
+
+    const uid = verifySessionToken(authToken);
+    const user = uid ? db.getUserById(uid) : undefined;
+    const playerLevel = user?.level ?? 1;
+    if (playerLevel < required) {
+      return {
+        mapId: 'green-valley',
+        rejectedReason: `${SERVER_MAP_DEFS[candidate].name} requires account Level ${required} (your level: ${playerLevel}).`,
+      };
+    }
+    return { mapId: candidate };
+  }
 
   onCreate(options: JoinOptions): void {
     this.setState(new BattleRoyaleState());
@@ -69,11 +95,16 @@ export class BattleRoyaleRoom extends Room<BattleRoyaleState> {
     this.state.maxPlayers = this.maxClients;
     this.state.roomCode = roomCodeManager.generateCode(this.roomId);
 
+    const validated = this.resolveValidatedMapId(options.mapId, options.authToken);
+    this.state.mapId = validated.mapId;
+    this.state.mapName = SERVER_MAP_DEFS[validated.mapId].name;
+
     this.setPrivate(this.state.isPrivate);
     this.setMetadata({
       roomCode: this.state.roomCode,
       isPrivate: this.state.isPrivate,
       phase: this.state.phase,
+      mapId: this.state.mapId,
     });
 
     this.populateSupplies();
@@ -88,13 +119,14 @@ export class BattleRoyaleRoom extends Room<BattleRoyaleState> {
     }, 50);
 
     console.log(
-      `[Room ${this.roomId}] Created (${this.state.isPrivate ? 'PRIVATE' : 'PUBLIC'}) code=${this.state.roomCode}`
+      `[Room ${this.roomId}] Created (${this.state.isPrivate ? 'PRIVATE' : 'PUBLIC'}) map=${this.state.mapId} code=${this.state.roomCode}`
     );
   }
 
   private populateSupplies(): void {
+    const mapId = isServerMapId(this.state.mapId) ? this.state.mapId : 'green-valley';
     this.state.supplies.clear();
-    INITIAL_WORLD_SUPPLIES.forEach((s) => {
+    generateRandomizedMapSupplies(mapId).forEach((s) => {
       const item = new SupplyItemState();
       item.id = s.id;
       item.category = s.category;
@@ -165,6 +197,43 @@ export class BattleRoyaleRoom extends Room<BattleRoyaleState> {
       const player = this.state.players.get(client.sessionId);
       if (!player || typeof payload?.name !== 'string') return;
       player.name = payload.name.trim().slice(0, 18) || 'Guest';
+    });
+
+    this.onMessage('select_map', (client, payload: { mapId?: string }) => {
+      const player = this.state.players.get(client.sessionId);
+      if (!player || !player.isHost) {
+        client.send('error_msg', { message: 'Only the room host can select the match map.' });
+        return;
+      }
+      if (this.state.phase !== 'waiting') {
+        client.send('error_msg', { message: 'Cannot change map while a match is running.' });
+        return;
+      }
+      if (!isServerMapId(payload?.mapId)) {
+        client.send('error_msg', { message: 'Invalid map ID.' });
+        return;
+      }
+      const required = MAP_UNLOCK_LEVELS[payload.mapId];
+      const hostUser = player.userId ? db.getUserById(player.userId) : undefined;
+      const hostLevel = hostUser?.level ?? 1;
+      if (hostLevel < required) {
+        client.send('error_msg', {
+          message: `${SERVER_MAP_DEFS[payload.mapId].name} requires Level ${required} (you are Level ${hostLevel}).`,
+        });
+        return;
+      }
+      this.state.mapId = payload.mapId;
+      this.state.mapName = SERVER_MAP_DEFS[payload.mapId].name;
+      this.populateSupplies();
+      this.safeZoneSystem.reset(this.state);
+      this.vehicleSystem.reset(this.state);
+      this.setMetadata({
+        roomCode: this.state.roomCode,
+        isPrivate: this.state.isPrivate,
+        phase: this.state.phase,
+        mapId: this.state.mapId,
+      });
+      this.broadcast('match_event', { text: `Host selected map: ${this.state.mapName}` });
     });
 
     this.onMessage('toggle_ready', (client, payload?: { ready?: boolean }) => {
@@ -443,10 +512,43 @@ export class BattleRoyaleRoom extends Room<BattleRoyaleState> {
         if (!player.vehicleId) {
           const input = this.latestInputs.get(sessionId);
           if (input) {
-            stepPlayerServerPhysics(player, rt, input, dt);
+            const activeMap = isServerMapId(this.state.mapId) ? this.state.mapId : 'green-valley';
+            stepPlayerServerPhysics(player, rt, input, dt, activeMap);
           }
         }
       });
+
+      // Environmental hazard zone damage (e.g., Volcano Island molten lava pools)
+      const activeMapId = isServerMapId(this.state.mapId) ? this.state.mapId : 'green-valley';
+      const hazards = SERVER_MAP_DEFS[activeMapId].hazards;
+      if (hazards.length > 0) {
+        this.state.players.forEach((p) => {
+          if (!p.alive) {
+            p.inHazardZone = false;
+            return;
+          }
+          p.inHazardZone = hazards.some((hz) => Math.hypot(p.x - hz.x, p.z - hz.z) <= hz.radius);
+        });
+        this.hazardTickAccum += dt;
+        if (this.hazardTickAccum >= 1.0) {
+          this.hazardTickAccum -= 1.0;
+          this.state.players.forEach((p) => {
+            if (!p.alive) return;
+            const hz = hazards.find((item) => Math.hypot(p.x - item.x, p.z - item.z) <= item.radius);
+            if (!hz) return;
+            const res = applyAuthoritativeDamage(this.state, p, hz.damagePerSecond, null);
+            if (res.eliminated) {
+              this.vehicleSystem.removePlayer(this.state, p);
+              this.broadcast('elimination', {
+                killerName: 'VOLCANIC LAVA',
+                victimName: p.name,
+                victimId: p.sessionId,
+                weaponId: 'zone',
+              });
+            }
+          });
+        }
+      }
 
       this.vehicleSystem.update(this.state, this.vehicleInputs, dt);
       this.airdropSystem.update(this.state, dt, (text) => {
@@ -495,10 +597,12 @@ export class BattleRoyaleRoom extends Room<BattleRoyaleState> {
         : 'shadow';
     player.connected = true;
 
-    const sp = SERVER_SPAWN_POINTS[this.state.players.size % SERVER_SPAWN_POINTS.length];
+    const mapId = isServerMapId(this.state.mapId) ? this.state.mapId : 'green-valley';
+    const spPool = SERVER_MAP_DEFS[mapId].spawns;
+    const sp = spPool[this.state.players.size % spPool.length];
     player.x = sp.x;
     player.z = sp.z;
-    player.y = getSupportGroundHeight(sp.x, sp.z);
+    player.y = getMapSupportGroundHeightServer(mapId, sp.x, sp.z);
     player.yaw = sp.yaw;
 
     if (!this.state.hostSessionId) {

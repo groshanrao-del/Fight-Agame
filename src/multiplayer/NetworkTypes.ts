@@ -32,6 +32,7 @@ export interface SyncedPlayerData {
   alive: boolean;
   connected: boolean;
   inSafeZone: boolean;
+  inHazardZone?: boolean;
   activeSlot: WeaponSlotKey;
   activeWeaponId: WeaponId;
   primaryWeaponId: WeaponId;

@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { getTerrainHeight } from '../environment/terrainMath';
+import { getActiveMapId, getMapTerrainHeight } from '../maps/mapTerrain';
 import {
-  ALL_PLAYER_COLLIDERS,
   getActiveArenaOverride,
+  getActiveMapColliders,
 } from '../player/PlayerCollision';
 import type { HitZone } from './DamageSystem';
 
@@ -221,9 +221,10 @@ export function performHitscan(
       }
     }
   } else {
-    // 1. Solid static world colliders (blocks bullets from passing through buildings!)
-    for (let i = 0; i < ALL_PLAYER_COLLIDERS.length; i++) {
-      const col = ALL_PLAYER_COLLIDERS[i];
+    // 1. Solid static world colliders for the currently active map
+    const mapColliders = getActiveMapColliders();
+    for (let i = 0; i < mapColliders.length; i++) {
+      const col = mapColliders[i];
       const [cx, cy, cz] = col.position;
       const [sx, sy, sz] = col.size;
       const hx = col.shape === 'cylinder' ? sx : sx * 0.5;
@@ -238,13 +239,14 @@ export function performHitscan(
       }
     }
 
-    // 2. Terrain height marching (coarse + refined)
+    // 2. Active map terrain height marching (coarse + refined)
+    const activeMap = getActiveMapId();
     const step = 1.8;
     for (let d = 1.0; d < bestDist; d += step) {
       const sx = origin.x + dir.x * d;
       const sy = origin.y + dir.y * d;
       const sz = origin.z + dir.z * d;
-      if (sy <= getTerrainHeight(sx, sz)) {
+      if (sy <= getMapTerrainHeight(activeMap, sx, sz)) {
         bestDist = Math.max(0.2, d - step * 0.5);
         kind = 'terrain';
         targetId = undefined;

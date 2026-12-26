@@ -58,3 +58,25 @@ Open **`http://localhost:5173`** (or **`http://127.0.0.1:5173`** if using a prox
 - Audio uses **Web Audio API synthesis** (no external `.mp3`/`.wav` recordings bundled).
 - Tested for **2–5 concurrent players** per room (do not advertise 10–20 players without real load testing).
 - External public deployment (Netlify / Render / managed Postgres / TLS domain) requires your own hosting accounts — see [DEPLOYMENT.md](DEPLOYMENT.md).
+
+
+---
+
+## Map Progression & Unlocking System (5 Distinct Maps)
+
+| Map | Unlock Level | Theme & Landmarks |
+|---|---|---|
+| **1. GREEN VALLEY** | Level **1** | Multi-region temperate island, freshwater lake, villages, hills, grasslands, wooden footbridge & pier. |
+| **2. DESERT STORM** | Level **2** | Sweeping sand dunes, adobe town, abandoned depot, rocky sandstone mesas, oasis pool, cacti & swirling dust storm particles. |
+| **3. DARK FOREST** | Level **3** | Dense evergreens, thick twilight fog, abandoned chapel/cabins/sawmill, standing stones, lantern-lit sunken dirt paths & fireflies. |
+| **4. FROZEN FORTRESS** | Level **4** | Snow terrain, fortified military citadel & hangars, walkable frozen ice lake, northern snow mountains & falling blizzard snowstorm. |
+| **5. VOLCANO ISLAND** | Level **5** | Obsidian caldera volcano, smoke plume, rising embers, basalt strongholds & **active molten lava hazard zones** (periodic server damage). |
+
+*Unlock spacing note*: Follows the explicit Levels `1 / 2 / 3 / 4 / 5` progression schedule and test criteria (configurable via `requiredLevel` in `src/game/maps/mapConfig.ts` and `MAP_UNLOCK_LEVELS` in `server/src/data/mapData.ts`).
+
+### Architecture Highlights
+- **Lazy Single-Map Loading**: `src/game/maps/MapEnvironmentLoader.tsx` lazy-loads only the selected map via `React.lazy()` and disposes GPU geometries on unmount so all 5 maps are never loaded simultaneously.
+- **Server-Authoritative Sync & Unlock Validation**: `BattleRoyaleRoom` validates `mapId` and the host's authenticated account `level` (`user.level >= requiredLevel`) on room creation and `select_map`. Guests strictly remain Level 1 (`green-valley`). Every player in a room receives `state.mapId` and loads the exact same map.
+- **Per-Match Variation**: On each match start, the server shuffles spawn slots, generates randomized loot from valid map locations, and randomizes shrinking safe-zone centers inside the map boundary.
+- **Persistent Progression**: `unlockedMaps` is computed server-side from `user.level` in `AuthService.ts` and `ProgressionService.ts`, persisted inside `server/data/battle-royale-db.json`, and restored cleanly across logout/login.
+- **Five Human Heroes & Campaign Update**: `NOVA` (F), `SHADOW` (F), `BLAZE` (F), `TITAN` (M), `GHOST` (M), 5-level campaign with moving Enemy AI (hard cap: **10 active**), and Level 5 Giant Boss **COLOSSUS**.
