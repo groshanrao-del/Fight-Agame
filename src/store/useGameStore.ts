@@ -5,6 +5,8 @@ import type {
   CharacterId,
   CombatHudSnapshot,
   ConsumableType,
+  DamageArcItem,
+  DamageIndicatorItem,
   GameSettings,
   NotificationItem,
   PlayerHudSnapshot,
@@ -41,6 +43,8 @@ const DEFAULT_SETTINGS: GameSettings = {
   touchJoystickScale: 1.0,
   touchButtonScale: 1.0,
   touchButtonOpacity: 0.78,
+  adsSensitivity: 0.75,
+  mobileAdsMode: 'hold',
   keyBindings: {},
 };
 
@@ -101,6 +105,10 @@ interface GameState {
   hudSnapshot: PlayerHudSnapshot;
   combatSnapshot: CombatHudSnapshot;
   notifications: NotificationItem[];
+  damageIndicators: DamageIndicatorItem[];
+  damageArcs: DamageArcItem[];
+  damagePulseSeq: number;
+  sniperZoomIndex: number;
   emoteTrigger: EmoteTrigger | null;
   combatCommand: CombatCommand | null;
 
@@ -120,6 +128,13 @@ interface GameState {
   setHudSnapshot: (snapshot: PlayerHudSnapshot) => void;
   setCombatSnapshot: (snapshot: CombatHudSnapshot) => void;
   pushNotification: (text: string, tone?: NotificationItem['tone']) => void;
+  pushDamageIndicator: (
+    amount: number,
+    opts?: { armored?: boolean; critical?: boolean; sourceAngleDeg?: number | null }
+  ) => void;
+  clearDamageFeedback: () => void;
+  cycleSniperZoom: (delta?: 1 | -1) => void;
+  setSniperZoomIndex: (index: number) => void;
   triggerEmote: (state: AnimationState) => void;
   dispatchCombatCommand: (cmd: CombatCommandInput) => void;
 }
@@ -166,7 +181,38 @@ const DEFAULT_COMBAT_HUD: CombatHudSnapshot = {
 };
 
 let nextNotifId = 1;
+let nextDmgId = 1;
 let nextCmdNonce = 1;
+let dmgCleanupTimer: number | null = null;
+const MAX_DAMAGE_NUMBERS = 3;
+const MAX_DAMAGE_ARCS = 4;
+const DMG_NUMBER_TTL_MS = 850;
+const DMG_COALESCE_WINDOW_MS = 280;
+const DMG_ARC_TTL_MS = 620;
+
+function scheduleDamageCleanup(set: (fn: (s: GameState) => Partial<GameState>) => void) {
+  if (dmgCleanupTimer !== null) return;
+  dmgCleanupTimer = window.setTimeout(() => {
+    dmgCleanupTimer = null;
+    const now = Date.now();
+    let hasRemaining = false;
+    set((state) => {
+      const nextNums = state.damageIndicators.filter((item) => item.expiresAt > now);
+      const nextArcs = state.damageArcs.filter((arc) => arc.expiresAt > now);
+      hasRemaining = nextNums.length > 0 || nextArcs.length > 0;
+      if (
+        nextNums.length === state.damageIndicators.length &&
+        nextArcs.length === state.damageArcs.length
+      ) {
+        return {};
+      }
+      return { damageIndicators: nextNums, damageArcs: nextArcs };
+    });
+    if (hasRemaining) {
+      scheduleDamageCleanup(set);
+    }
+  }, 180);
+}
 
 export const useGameStore = create<GameState>((set, get) => ({
   screen: 'home',
@@ -188,6 +234,10 @@ export const useGameStore = create<GameState>((set, get) => ({
   hudSnapshot: DEFAULT_HUD,
   combatSnapshot: DEFAULT_COMBAT_HUD,
   notifications: [],
+  damageIndicators: [],
+  damageArcs: [],
+  damagePulseSeq: 0,
+  sniperZoomIndex: 0,
   emoteTrigger: null,
   combatCommand: null,
 
@@ -200,6 +250,8 @@ export const useGameStore = create<GameState>((set, get) => ({
       previewCharacterId:
         screen === 'characters' ? state.selectedCharacterId : state.previewCharacterId,
       activeRegionId: screen === 'environment' ? state.activeRegionId : null,
+      damageIndicators: [],
+      damageArcs: [],
       emoteTrigger: null,
     })),
 
@@ -293,14 +345,115 @@ export const useGameStore = create<GameState>((set, get) => ({
   pushNotification: (text, tone = 'info') => {
     const id = nextNotifId++;
     set((state) => ({
-      notifications: [...state.notifications.slice(-3), { id, text, tone }],
+      notifications: [...state.notifications.slice(-2), { id, text, tone }],
     }));
     window.setTimeout(() => {
       set((state) => ({
         notifications: state.notifications.filter((n) => n.id !== id),
       }));
-    }, 2600);
+    }, 2400);
   },
+
+  pushDamageIndicator: (rawAmount, opts) => {
+    const amount = Math.max(1, Math.round(rawAmount));
+    const now = Date.now();
+    const armored = Boolean(opts?.armored);
+    const critical = Boolean(opts?.critical || amount >= 22);
+    const angle = typeof opts?.sourceAngleDeg === 'number' && Number.isFinite(opts.sourceAngleDeg)
+      ? opts.sourceAngleDeg
+      : null;
+    // Choose outer screen side based on attacker direction (alternates cleanly if unknown)
+    const side: 'left' | 'right' =
+      angle !== null ? (angle < 0 ? 'left' : 'right') : nextDmgId % 2 === 0 ? 'right' : 'left';
+
+    set((state) => {
+      const liveNums = state.damageIndicators.filter((item) => item.expiresAt > now);
+      let nextNums: DamageIndicatorItem[];
+
+      // Coalesce rapid consecutive hits on the same side/type within 280ms so continuous gunfire stays readable
+      const mergeIdx = liveNums.findIndex(
+        (item) =>
+          item.side === side &&
+          item.armored === armored &&
+          now - item.createdAt <= DMG_COALESCE_WINDOW_MS
+      );
+
+      if (mergeIdx >= 0) {
+        nextNums = liveNums.map((item, idx) =>
+          idx === mergeIdx
+            ? {
+                ...item,
+                amount: item.amount + amount,
+                hits: item.hits + 1,
+                critical: item.critical || critical,
+                expiresAt: now + DMG_NUMBER_TTL_MS,
+              }
+            : item
+        );
+      } else {
+        const entry: DamageIndicatorItem = {
+          id: nextDmgId++,
+          amount,
+          hits: 1,
+          armored,
+          critical,
+          side,
+          createdAt: now,
+          expiresAt: now + DMG_NUMBER_TTL_MS,
+        };
+        nextNums = [...liveNums.slice(-(MAX_DAMAGE_NUMBERS - 1)), entry];
+      }
+
+      // Quantize directional arc into 8 sectors (45 deg buckets) so multi-enemy hits stay crisp & capped
+      let nextArcs = state.damageArcs.filter((arc) => arc.expiresAt > now);
+      if (angle !== null) {
+        const normalized = ((angle % 360) + 360) % 360; // 0..360
+        const bucket = Math.round(normalized / 45) % 8;
+        const bucketAngle = bucket === 0 ? 0 : bucket > 4 ? bucket * 45 - 360 : bucket * 45;
+        const intensity = Math.min(1, 0.45 + amount / 32);
+        const existingIdx = nextArcs.findIndex((a) => a.bucket === bucket);
+        const arcEntry: DamageArcItem = {
+          bucket,
+          angleDeg: bucketAngle,
+          intensity,
+          expiresAt: now + DMG_ARC_TTL_MS,
+        };
+        if (existingIdx >= 0) {
+          nextArcs = nextArcs.map((a, i) =>
+            i === existingIdx ? { ...arcEntry, intensity: Math.max(a.intensity, intensity) } : a
+          );
+        } else {
+          nextArcs = [...nextArcs.slice(-(MAX_DAMAGE_ARCS - 1)), arcEntry];
+        }
+      }
+
+      return {
+        damageIndicators: nextNums,
+        damageArcs: nextArcs,
+        damagePulseSeq: state.damagePulseSeq + 1,
+      };
+    });
+
+    scheduleDamageCleanup(set);
+  },
+
+  clearDamageFeedback: () => {
+    if (dmgCleanupTimer !== null) {
+      window.clearTimeout(dmgCleanupTimer);
+      dmgCleanupTimer = null;
+    }
+    set({ damageIndicators: [], damageArcs: [] });
+  },
+
+  cycleSniperZoom: (delta = 1) =>
+    set((state) => ({
+      sniperZoomIndex: (state.sniperZoomIndex + delta + 4) % 4,
+    })),
+
+  setSniperZoomIndex: (index) =>
+    set({
+      sniperZoomIndex: Math.max(0, Math.min(3, index)),
+    }),
 
   triggerEmote: (emoteState) =>
     set((state) => ({

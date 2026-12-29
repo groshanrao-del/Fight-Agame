@@ -1,3 +1,5 @@
+import { DamageFeedbackLayer } from '../components/DamageFeedbackLayer';
+import { ScopeOverlay } from '../components/ScopeOverlay';
 import { IconArrowLeft, IconSettings } from '../components/Icons';
 import { MobileControls } from '../components/MobileControls';
 import { CHARACTER_MAP } from '../game/characters/characterData';
@@ -19,6 +21,7 @@ export function MultiplayerHUD({ onLeaveToMenu }: { onLeaveToMenu: () => void })
   const mp = useMultiplayerStore();
   const device = useDeviceProfile();
   const paused = useGameStore((s) => s.paused);
+  const damagePulseSeq = useGameStore((s) => s.damagePulseSeq);
   const setPaused = useGameStore((s) => s.setPaused);
   const setSettingsOpen = useGameStore((s) => s.setSettingsOpen);
 
@@ -110,6 +113,9 @@ export function MultiplayerHUD({ onLeaveToMenu }: { onLeaveToMenu: () => void })
         </div>
       )}
 
+      {/* Compact Edge Damage Numbers & Directional Arcs */}
+      <DamageFeedbackLayer />
+
       {/* Center Toast / Kill Feed */}
       <div className="toast-stack">
         {mp.mpToast && <div className="toast-pill toast-pill--combat">{mp.mpToast}</div>}
@@ -120,16 +126,27 @@ export function MultiplayerHUD({ onLeaveToMenu }: { onLeaveToMenu: () => void })
         ))}
       </div>
 
+      {/* Per-Weapon Optical Sight / Scope Overlay in Multiplayer */}
+      {me?.alive && (mp.phase === 'active' || mp.phase === 'shrinking') && (
+        <ScopeOverlay
+          weaponId={me.activeWeaponId}
+          isAiming={me.isAiming}
+          hidden={paused}
+        />
+      )}
+
       {/* Crosshair & Hitmarker */}
       {!paused && me?.alive && (mp.phase === 'active' || mp.phase === 'shrinking') && (
         <>
-          <div className={`crosshair ${me.isAiming ? 'crosshair--aim' : ''}`} aria-hidden="true">
-            <span className="crosshair__dot" />
-            <span className="crosshair__tick crosshair__tick--t" />
-            <span className="crosshair__tick crosshair__tick--b" />
-            <span className="crosshair__tick crosshair__tick--l" />
-            <span className="crosshair__tick crosshair__tick--r" />
-          </div>
+          {!(me.isAiming && activeWeapon && activeWeapon.sightType !== 'none') && (
+            <div className={`crosshair ${me.isAiming ? 'crosshair--aim' : ''}`} aria-hidden="true">
+              <span className="crosshair__dot" />
+              <span className="crosshair__tick crosshair__tick--t" />
+              <span className="crosshair__tick crosshair__tick--b" />
+              <span className="crosshair__tick crosshair__tick--l" />
+              <span className="crosshair__tick crosshair__tick--r" />
+            </div>
+          )}
           {mp.mpHitMarker.active && (
             <div className={`hitmarker ${mp.mpHitMarker.kill ? 'hitmarker--kill' : mp.mpHitMarker.critical ? 'hitmarker--crit' : ''}`}>
               <span /><span /><span /><span />
@@ -207,10 +224,16 @@ export function MultiplayerHUD({ onLeaveToMenu }: { onLeaveToMenu: () => void })
           </div>
           <div className="hud-bar-group">
             <div className="hud-bar-group__head">
-              <span>HEALTH</span>
+              <span>
+                HEALTH
+                {hpPct < 35 && me.health > 0 && <em className="hud-low-hp-tag">LOW</em>}
+              </span>
               <span>{me.health} / {me.maxHealth}</span>
             </div>
-            <div className="hud-health-bar">
+            <div
+              key={damagePulseSeq > 0 ? `mp-hp-${damagePulseSeq}` : 'mp-hp-idle'}
+              className={`hud-health-bar ${damagePulseSeq > 0 ? 'hud-health-bar--hit' : ''}`}
+            >
               <div className={`hud-health-bar__fill ${hpPct < 35 ? 'hud-health-bar__fill--low' : ''}`} style={{ width: `${hpPct}%` }} />
             </div>
           </div>
@@ -326,7 +349,7 @@ export function MultiplayerHUD({ onLeaveToMenu }: { onLeaveToMenu: () => void })
         </div>
       )}
 
-      <MobileControls activeSlot={me?.activeSlot ?? 'primary'} />
+      <MobileControls activeSlot={me?.activeSlot ?? 'primary'} activeWeaponId={me?.activeWeaponId ?? null} />
 
       {/* Pause Menu */}
       {paused && mp.phase !== 'ended' && (

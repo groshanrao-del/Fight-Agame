@@ -266,6 +266,7 @@ export function ColossusController({
               type: 'CAMPAIGN_PLAYER_DAMAGE',
               amount: b.enraged ? 18 : 12,
               sourceLabel: 'COLOSSUS ROAR',
+              sourcePos: [b.x, b.z],
               shake: 0.75,
               knockback: [(dxP / distP) * 14, (dzP / distP) * 14],
             });
@@ -324,6 +325,7 @@ export function ColossusController({
               type: 'CAMPAIGN_PLAYER_DAMAGE',
               amount: b.enraged ? 34 : 26,
               sourceLabel: 'GROUND SMASH',
+              sourcePos: [b.x, b.z],
               shake: 0.9,
               knockback: [(dxP / distP) * 16, (dzP / distP) * 16],
             });
@@ -353,6 +355,7 @@ export function ColossusController({
               type: 'CAMPAIGN_PLAYER_DAMAGE',
               amount: b.enraged ? 28 : 22,
               sourceLabel: 'ARM SWING',
+              sourcePos: [b.x, b.z],
               shake: 0.7,
               knockback: [(dxP / distP) * 15, (dzP / distP) * 15],
             });
@@ -384,6 +387,7 @@ export function ColossusController({
               type: 'CAMPAIGN_PLAYER_DAMAGE',
               amount: b.enraged ? 32 : 24,
               sourceLabel: 'CHARGE RUSH',
+              sourcePos: [b.x, b.z],
               shake: 0.8,
               knockback: [b.chargeDirX * 18, b.chargeDirZ * 18],
             });
@@ -470,6 +474,7 @@ export function ColossusController({
               type: 'CAMPAIGN_PLAYER_DAMAGE',
               amount: b.enraged ? 24 : 18,
               sourceLabel: 'MAGMA ORB',
+              sourcePos: [o.x, o.z],
               shake: 0.45,
             });
           } else if (o.life <= 0 || o.y < 0.2 || Math.hypot(o.x, o.z) > BOSS_ARENA_RADIUS + 1) {

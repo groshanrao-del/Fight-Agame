@@ -30,6 +30,9 @@ export function CampaignHUD({
   const playerName = useGameStore((s) => s.playerName);
   const hud = useGameStore((s) => s.hudSnapshot);
   const activeSlot = useGameStore((s) => s.combatSnapshot.activeSlot);
+  const activeWeaponId = useGameStore(
+    (s) => s.combatSnapshot.slots[s.combatSnapshot.activeSlot]?.weaponId ?? null
+  );
   const setSettingsOpen = useGameStore((s) => s.setSettingsOpen);
   const setScreen = useGameStore((s) => s.setScreen);
 
@@ -137,7 +140,7 @@ export function CampaignHUD({
 
       {/* Shared Combat Crosshair, Hitmarker, Vitals, Slots & Notifications */}
       <CombatHUD />
-      <MobileControls activeSlot={activeSlot} />
+      <MobileControls activeSlot={activeSlot} activeWeaponId={activeWeaponId} />
 
       {/* Bottom Identity & Controls */}
       <footer className="game-hud__bottom game-hud__bottom--compact">

@@ -177,6 +177,7 @@ export function EnemiesLayer({
             type: 'CAMPAIGN_PLAYER_DAMAGE',
             amount: shot.damage,
             sourceLabel: ctrl.cfg.label,
+            sourcePos: [ctrl.x, ctrl.z],
             shake: shot.isMelee ? 0.35 : 0.14,
           });
         }

@@ -8,12 +8,15 @@ import {
 import { soundFx } from '../game/effects/SoundEffects';
 import { virtualTouchInput } from '../game/input/InputManager';
 import { useDeviceProfile } from '../game/platform/deviceDetection';
-import type { WeaponSlotKey } from '../game/types';
+import { SNIPER_ZOOM_LEVELS, WEAPON_CONFIGS } from '../game/weapons/WeaponConfig';
+import type { WeaponId, WeaponSlotKey } from '../game/types';
 import { useGameStore } from '../store/useGameStore';
 
 interface MobileControlsProps {
   /** Active weapon slot for the cycle-weapon (`SWP`) button across solo/campaign/multiplayer. */
   activeSlot?: WeaponSlotKey;
+  /** Currently equipped weapon ID so sniper zoom toggle & melee ADS suppression stay accurate. */
+  activeWeaponId?: WeaponId | null;
 }
 
 const TOUCH_OFFSET_KEY = 'br-touch-layout-v2';
@@ -54,12 +57,23 @@ function loadOffsets(): TouchOffsets {
  * - Customizable Left/Right handedness, Joystick Size, Button Size, Button Opacity,
  *   Sensitivity, and drag-to-reposition EDIT mode saved locally.
  */
-export function MobileControls({ activeSlot = 'primary' }: MobileControlsProps) {
+export function MobileControls({
+  activeSlot = 'primary',
+  activeWeaponId = null,
+}: MobileControlsProps) {
   const device = useDeviceProfile();
   const settings = useGameStore((s) => s.settings);
   const paused = useGameStore((s) => s.paused);
   const inventoryOpen = useGameStore((s) => s.inventoryOpen);
   const setInventoryOpen = useGameStore((s) => s.setInventoryOpen);
+  const sniperZoomIndex = useGameStore((s) => s.sniperZoomIndex);
+  const cycleSniperZoom = useGameStore((s) => s.cycleSniperZoom);
+
+  const weaponDef = activeWeaponId ? WEAPON_CONFIGS[activeWeaponId] : null;
+  const hasScopeZoom = Boolean(weaponDef?.scopeZoomLevels && weaponDef.scopeZoomLevels.length > 1);
+  const isMelee = weaponDef?.sightType === 'none';
+  const zoomLabel =
+    SNIPER_ZOOM_LEVELS[Math.max(0, Math.min(SNIPER_ZOOM_LEVELS.length - 1, sniperZoomIndex))];
 
   const [aimOn, setAimOn] = useState(false);
   const [sprintOn, setSprintOn] = useState(false);
@@ -89,17 +103,26 @@ export function MobileControls({ activeSlot = 'primary' }: MobileControlsProps) 
     };
   }, []);
 
-  // Reset held buttons cleanly whenever pause/inventory opens so nothing sticks
+  // Reset held buttons cleanly whenever pause/inventory opens or switching to melee
   useEffect(() => {
     if (paused || inventoryOpen) {
       virtualTouchInput.fireDown = false;
       virtualTouchInput.moveX = 0;
       virtualTouchInput.moveZ = 0;
+      virtualTouchInput.aimHeld = false;
+      setAimOn(false);
       firePointerIdRef.current = null;
       joyPointerIdRef.current = null;
       setKnobPos({ x: 0, y: 0 });
     }
   }, [paused, inventoryOpen]);
+
+  useEffect(() => {
+    if (isMelee && aimOn) {
+      setAimOn(false);
+      virtualTouchInput.aimHeld = false;
+    }
+  }, [isMelee, aimOn]);
 
   const showTouch =
     device.hasTouch && (device.deviceType === 'phone' || device.deviceType === 'tablet');
@@ -414,17 +437,49 @@ export function MobileControls({ activeSlot = 'primary' }: MobileControlsProps) 
         <button
           type="button"
           className={`t-circle t-circle--ads ${aimOn ? 't-circle--active' : ''}`}
+          disabled={isMelee}
           aria-label="Aim down sights"
           onPointerDown={(e) => {
             e.stopPropagation();
-            if (editingLayout) return;
-            const next = !aimOn;
-            setAimOn(next);
-            virtualTouchInput.aimHeld = next;
+            if (editingLayout || isMelee) return;
+            if (settings.mobileAdsMode === 'hold') {
+              setAimOn(true);
+              virtualTouchInput.aimHeld = true;
+            } else {
+              const next = !aimOn;
+              setAimOn(next);
+              virtualTouchInput.aimHeld = next;
+            }
+          }}
+          onPointerUp={(e) => {
+            e.stopPropagation();
+            if (editingLayout || settings.mobileAdsMode !== 'hold') return;
+            setAimOn(false);
+            virtualTouchInput.aimHeld = false;
+          }}
+          onPointerCancel={() => {
+            if (settings.mobileAdsMode !== 'hold') return;
+            setAimOn(false);
+            virtualTouchInput.aimHeld = false;
           }}
         >
-          <span>ADS</span>
+          <span>{aimOn ? 'OPT' : 'ADS'}</span>
         </button>
+
+        {hasScopeZoom && (
+          <button
+            type="button"
+            className="t-circle t-circle--zoom"
+            aria-label={`Cycle sniper zoom (${zoomLabel}x)`}
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              if (editingLayout) return;
+              cycleSniperZoom(1);
+            }}
+          >
+            <span>{zoomLabel}×</span>
+          </button>
+        )}
 
         <button
           type="button"

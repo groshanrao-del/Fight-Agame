@@ -63,7 +63,7 @@ export function MultiplayerPlayPage() {
               <CombatEffectsLayer />
               <RemotePlayersLayer />
               <MultiplayerPlayerController playerStateRef={playerStateRef} />
-              <ThirdPersonCamera playerStateRef={playerStateRef} />
+              <ThirdPersonCamera playerStateRef={playerStateRef} isMultiplayer={true} />
             </Canvas>
           </Suspense>
         </ErrorBoundary>

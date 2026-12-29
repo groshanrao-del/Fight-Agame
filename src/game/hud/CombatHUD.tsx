@@ -1,6 +1,9 @@
+import { DamageFeedbackLayer } from '../../components/DamageFeedbackLayer';
+import { ScopeOverlay } from '../../components/ScopeOverlay';
 import { useGameStore } from '../../store/useGameStore';
 import { InventoryUI } from '../inventory/InventoryUI';
 import { CONSUMABLE_CONFIGS } from '../items/HealingItems';
+import { WEAPON_CONFIGS } from '../weapons/WeaponConfig';
 import type { WeaponSlotKey } from '../types';
 
 /**
@@ -13,6 +16,7 @@ export function CombatHUD() {
   const combat = useGameStore((s) => s.combatSnapshot);
   const hud = useGameStore((s) => s.hudSnapshot);
   const notifications = useGameStore((s) => s.notifications);
+  const damagePulseSeq = useGameStore((s) => s.damagePulseSeq);
   const paused = useGameStore((s) => s.paused);
   const inventoryOpen = useGameStore((s) => s.inventoryOpen);
   const setInventoryOpen = useGameStore((s) => s.setInventoryOpen);
@@ -21,30 +25,34 @@ export function CombatHUD() {
   const activeSlot = combat.slots[combat.activeSlot];
   const hpPct = Math.max(0, Math.min(100, (combat.health / combat.maxHealth) * 100));
   const armorPct = Math.max(0, Math.min(100, (combat.armor / combat.maxArmor) * 100));
-  const isSniperScoped = hud.isAiming && activeSlot.weaponId === 'sniper-rifle';
+  const activeWeaponDef = activeSlot.weaponId ? WEAPON_CONFIGS[activeSlot.weaponId] : null;
+  const hasActiveOptic = Boolean(
+    hud.isAiming && activeWeaponDef && activeWeaponDef.sightType !== 'none'
+  );
 
   return (
     <>
-      {/* Damage Red Screen Vignette */}
+      {/* Subtle Edge-Only Damage Vignette (keeps center transparent) */}
       {combat.damageFlash > 0.02 && (
         <div
           className="damage-vignette"
-          style={{ opacity: combat.damageFlash * 0.72 }}
+          style={{ opacity: Math.min(0.42, combat.damageFlash * 0.42) }}
           aria-hidden="true"
         />
       )}
 
-      {/* Subtle Sniper Scope Vignette Overlay when ADS with Stratos-S9 */}
-      {!paused && isSniperScoped && (
-        <div className="sniper-scope" aria-hidden="true">
-          <div className="sniper-scope__ring" />
-          <div className="sniper-scope__line-h" />
-          <div className="sniper-scope__line-v" />
-        </div>
-      )}
+      {/* Compact Edge Damage Numbers & Directional Arcs */}
+      <DamageFeedbackLayer />
+
+      {/* Per-Weapon Optical Sight / Red-Dot / Iron Sight / Telescopic Sniper Scope */}
+      <ScopeOverlay
+        weaponId={activeSlot.weaponId}
+        isAiming={hud.isAiming}
+        hidden={paused || inventoryOpen}
+      />
 
       {/* Dynamic Crosshair + Hitmarker */}
-      {!paused && !inventoryOpen && !isSniperScoped && (
+      {!paused && !inventoryOpen && !hasActiveOptic && (
         <div
           className={`crosshair ${hud.isAiming ? 'crosshair--aim' : ''} ${
             hud.movementMode === 'SPRINT' || hud.movementMode === 'SLIDE' ? 'crosshair--spread' : ''
@@ -136,10 +144,16 @@ export function CombatHUD() {
 
         <div className="hud-bar-group">
           <div className="hud-bar-group__head">
-            <span>HEALTH</span>
+            <span>
+              HEALTH
+              {hpPct < 35 && combat.health > 0 && <em className="hud-low-hp-tag">LOW</em>}
+            </span>
             <span>{combat.health} / {combat.maxHealth}</span>
           </div>
-          <div className="hud-health-bar">
+          <div
+            key={damagePulseSeq > 0 ? `hp-${damagePulseSeq}` : 'hp-idle'}
+            className={`hud-health-bar ${damagePulseSeq > 0 ? 'hud-health-bar--hit' : ''}`}
+          >
             <div
               className={`hud-health-bar__fill ${hpPct < 35 ? 'hud-health-bar__fill--low' : ''}`}
               style={{ width: `${hpPct}%` }}

@@ -11,6 +11,9 @@ export function GameHUD() {
   const playerName = useGameStore((s) => s.playerName);
   const selectedCharacterId = useGameStore((s) => s.selectedCharacterId);
   const activeSlot = useGameStore((s) => s.combatSnapshot.activeSlot);
+  const activeWeaponId = useGameStore(
+    (s) => s.combatSnapshot.slots[s.combatSnapshot.activeSlot]?.weaponId ?? null
+  );
   const hud = useGameStore((s) => s.hudSnapshot);
   const paused = useGameStore((s) => s.paused);
   const setPaused = useGameStore((s) => s.setPaused);
@@ -59,7 +62,7 @@ export function GameHUD() {
 
       {/* Phase 3 Combat HUD (Crosshair, Hitmarker, Vitals, Weapon Slots, Toasts, Inventory) */}
       <CombatHUD />
-      <MobileControls activeSlot={activeSlot} />
+      <MobileControls activeSlot={activeSlot} activeWeaponId={activeWeaponId} />
 
       {/* Bottom Compact Identity Strip + Keys Hint */}
       <footer className="game-hud__bottom game-hud__bottom--compact">

@@ -13,6 +13,7 @@ export interface InputSnapshot {
   fireDown: boolean;
   firePressed: boolean;
   reloadPressed: boolean;
+  zoomCyclePressed: boolean;
   dropPressed: boolean;
   healPressed: boolean;
   interactPressed: boolean;
@@ -85,6 +86,7 @@ export class InputManager {
   private fireDown = false;
   private firePressedQueued = false;
   private reloadQueued = false;
+  private zoomCycleQueued = false;
   private dropQueued = false;
   private healQueued = false;
   private interactQueued = false;
@@ -169,6 +171,7 @@ export class InputManager {
       if (this.matches(e.code, 'slotSecondary')) this.slotQueued = 'secondary';
       if (this.matches(e.code, 'slotMelee')) this.slotQueued = 'melee';
       if (this.matches(e.code, 'reload')) this.reloadQueued = true;
+      if (this.matches(e.code, 'cycleZoom')) this.zoomCycleQueued = true;
       if (this.matches(e.code, 'dropWeapon')) this.dropQueued = true;
       if (this.matches(e.code, 'useHeal')) this.healQueued = true;
       if (this.matches(e.code, 'interact')) this.interactQueued = true;
@@ -291,6 +294,7 @@ export class InputManager {
       fireDown: this.fireDown || virtualTouchInput.fireDown,
       firePressed: this.firePressedQueued || virtualTouchInput.firePressedQueued,
       reloadPressed: this.reloadQueued || virtualTouchInput.reloadQueued,
+      zoomCyclePressed: this.zoomCycleQueued,
       dropPressed: this.dropQueued,
       healPressed: this.healQueued || virtualTouchInput.healQueued,
       interactPressed: this.interactQueued || virtualTouchInput.interactQueued,
@@ -308,6 +312,7 @@ export class InputManager {
     this.dodgeQueued = false;
     this.firePressedQueued = false;
     this.reloadQueued = false;
+    this.zoomCycleQueued = false;
     this.dropQueued = false;
     this.healQueued = false;
     this.interactQueued = false;
@@ -340,6 +345,7 @@ export class InputManager {
     this.jumpQueued = false;
     this.dodgeQueued = false;
     this.reloadQueued = false;
+    this.zoomCycleQueued = false;
     this.dropQueued = false;
     this.healQueued = false;
     this.interactQueued = false;

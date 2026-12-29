@@ -27,7 +27,12 @@ import {
 } from '../items/HealingItems';
 import type { ConsumableType, WeaponId, WeaponSlotKey } from '../types';
 import { executeWeaponShot } from '../weapons/ShootingSystem';
-import { WEAPON_CONFIGS } from '../weapons/WeaponConfig';
+import {
+  SNIPER_ZOOM_LEVELS,
+  WEAPON_CONFIGS,
+  getScopeFovForZoom,
+  getZoomSensitivityFactor,
+} from '../weapons/WeaponConfig';
 import { WeaponController } from '../weapons/WeaponController';
 import { WeaponModel } from '../weapons/WeaponModel';
 import {
@@ -232,7 +237,7 @@ export function PlayerController({
         case 'CAMPAIGN_PLAYER_DAMAGE': {
           if (healthRef.current.lifeState !== 'ALIVE') break;
           const res = applyDamageToPlayer(healthRef.current, armorRef.current, event.amount, 'body');
-          damageFlashRef.current = Math.min(1, damageFlashRef.current + 0.72);
+          damageFlashRef.current = Math.min(0.42, damageFlashRef.current + 0.34);
           if (cameraShakeRefLocal.current && event.shake) {
             cameraShakeRefLocal.current.current = Math.max(
               cameraShakeRefLocal.current.current,
@@ -245,8 +250,27 @@ export function PlayerController({
           }
           fsmRef.current.triggerOneShot('HIT');
           soundFx.playHit(false);
-          if (res.healthDamage > 0) {
-            store.pushNotification(`${event.sourceLabel} -${Math.round(res.healthDamage)} HP`, 'warning');
+          // Compute approximate attacker direction relative to camera forward (0° = ahead, 90° = right)
+          let sourceAngleDeg: number | null = null;
+          if (event.sourcePos) {
+            const ps = playerStateRef.current;
+            const dx = event.sourcePos[0] - ps.x;
+            const dz = event.sourcePos[1] - ps.z;
+            if (dx * dx + dz * dz > 0.04) {
+              const fwdX = -Math.sin(ps.cameraYaw);
+              const fwdZ = -Math.cos(ps.cameraYaw);
+              const rightX = Math.cos(ps.cameraYaw);
+              const rightZ = -Math.sin(ps.cameraYaw);
+              sourceAngleDeg = Math.atan2(dx * rightX + dz * rightZ, dx * fwdX + dz * fwdZ) * (180 / Math.PI);
+            }
+          }
+          const shownAmount = res.healthDamage > 0 ? res.healthDamage : res.armorDamage;
+          if (shownAmount > 0) {
+            store.pushDamageIndicator(shownAmount, {
+              armored: res.healthDamage <= 0 && res.armorDamage > 0,
+              critical: res.healthDamage >= 22,
+              sourceAngleDeg,
+            });
           }
           if (healthRef.current.lifeState !== 'ALIVE' && !defeatedSentRef.current) {
             defeatedSentRef.current = true;
@@ -369,7 +393,10 @@ export function PlayerController({
       hitMarkerKill: hitMarkerKillRef.current,
       damageFlash: Math.min(1, damageFlashRef.current),
       nearbyPickupLabel: nearbyLabel,
-      aimFovOverride: isAiming && activeWep ? activeWep.aimFov : null,
+      aimFovOverride:
+        isAiming && activeWep && activeWep.sightType !== 'none'
+          ? getScopeFovForZoom(activeWep, useGameStore.getState().sniperZoomIndex)
+          : null,
       targetsDestroyed: targetsDestroyedRef.current,
     });
   };
@@ -427,9 +454,17 @@ export function PlayerController({
 
   const handleSelfTestDamage = (amount: number) => {
     const res = applyDamageToPlayer(healthRef.current, armorRef.current, amount, 'body');
-    damageFlashRef.current = 0.85;
+    damageFlashRef.current = 0.36;
     fsmRef.current.triggerOneShot('HIT');
     soundFx.playHit(false);
+    const shownAmount = res.healthDamage > 0 ? res.healthDamage : res.armorDamage;
+    if (shownAmount > 0) {
+      useGameStore.getState().pushDamageIndicator(shownAmount, {
+        armored: res.healthDamage <= 0 && res.armorDamage > 0,
+        critical: res.healthDamage >= 22,
+        sourceAngleDeg: null,
+      });
+    }
     combatEvents.emit({
       type: 'PLAYER_DAMAGED',
       rawDamage: res.rawDamage,
@@ -598,9 +633,9 @@ export function PlayerController({
 
     const input = inputManager.consumeSnapshot();
 
-    // Fade hitmarkers & damage vignette even briefly while recovering
+    // Fade hitmarkers & damage vignette briefly so combat sightlines stay clear
     hitMarkerTimerRef.current = Math.max(0, hitMarkerTimerRef.current - dt);
-    damageFlashRef.current = Math.max(0, damageFlashRef.current - dt * 2.2);
+    damageFlashRef.current = Math.max(0, damageFlashRef.current - dt * 3.8);
 
     // Handle UI-dispatched combat commands (Inventory clicks / HUD buttons)
     if (combatCommand && combatCommand.nonce !== lastCmdNonceRef.current) {
@@ -636,26 +671,48 @@ export function PlayerController({
       const settings = store.settings;
       const invSign = settings.invertY ? -1 : 1;
 
+      const currentWep = weaponCtrlRef.current.getActiveWeapon();
+      const canAimCurrent = Boolean(
+        currentWep && currentWep.sightType !== 'none' && healthRef.current.lifeState === 'ALIVE'
+      );
+      const isAimingNow = canAimCurrent && input.aimHeld;
+      const isSniperScopedNow = Boolean(isAimingNow && currentWep?.scopeZoomLevels);
+
+      if (input.zoomCyclePressed && currentWep?.scopeZoomLevels) {
+        store.cycleSniperZoom(1);
+      }
+
       if (input.pointerDeltaX !== 0 || input.pointerDeltaY !== 0) {
-        ps.cameraYaw -=
-          input.pointerDeltaX * CAMERA_CONFIG.yawRateBase * settings.mouseSensitivity;
+        const zoomLevel =
+          isSniperScopedNow && currentWep?.scopeZoomLevels
+            ? SNIPER_ZOOM_LEVELS[
+                Math.max(0, Math.min(SNIPER_ZOOM_LEVELS.length - 1, store.sniperZoomIndex))
+              ]
+            : null;
+        const sensMul = isAimingNow && currentWep
+          ? settings.adsSensitivity *
+            currentWep.adsSensitivityScale *
+            getZoomSensitivityFactor(zoomLevel)
+          : settings.mouseSensitivity;
+        ps.cameraYaw -= input.pointerDeltaX * CAMERA_CONFIG.yawRateBase * sensMul;
         ps.cameraPitch = THREE.MathUtils.clamp(
           ps.cameraPitch +
-            input.pointerDeltaY *
-              CAMERA_CONFIG.pitchRateBase *
-              settings.mouseSensitivity *
-              invSign,
+            input.pointerDeltaY * CAMERA_CONFIG.pitchRateBase * sensMul * invSign,
           CAMERA_CONFIG.minPitch,
           CAMERA_CONFIG.maxPitch
         );
       }
 
       if (input.wheelDelta !== 0) {
-        ps.cameraDistance = THREE.MathUtils.clamp(
-          ps.cameraDistance + input.wheelDelta * CAMERA_CONFIG.zoomStep,
-          CAMERA_CONFIG.minDistance,
-          CAMERA_CONFIG.maxDistance
-        );
+        if (isSniperScopedNow) {
+          store.cycleSniperZoom(input.wheelDelta < 0 ? 1 : -1);
+        } else {
+          ps.cameraDistance = THREE.MathUtils.clamp(
+            ps.cameraDistance + input.wheelDelta * CAMERA_CONFIG.zoomStep,
+            CAMERA_CONFIG.minDistance,
+            CAMERA_CONFIG.maxDistance
+          );
+        }
       }
 
       // Weapon slot switches (1/2/3), Drop (G), Reload (R), Heal (H), Test DMG (K)
@@ -860,8 +917,10 @@ export function PlayerController({
       // Tick health regen if configured
       healthRef.current.update(dt);
 
-      // Run state-based movement + physics + collisions
-      const moveRes = stepPlayerMovement(ps, input, selectedCharacterId, dt);
+      // Run state-based movement + physics + collisions (suppress ADS on melee)
+      const effectiveInput =
+        currentWep?.sightType === 'none' ? { ...input, aimHeld: false } : input;
+      const moveRes = stepPlayerMovement(ps, effectiveInput, selectedCharacterId, dt);
 
       // Feed Animation State Machine
       const nextAnimState = fsmRef.current.update({
@@ -945,8 +1004,13 @@ export function PlayerController({
       }
     }
 
-    // Apply transform directly to Three.js group
+    // Apply transform directly to Three.js group & hide local body while inside sniper lens
     if (playerGroupRef.current) {
+      const heldWep = weaponCtrlRef.current.getActiveWeapon();
+      const hideForFirstPersonScope = Boolean(
+        ps.isAiming && heldWep?.aimFirstPerson && !store.paused && !store.inventoryOpen
+      );
+      playerGroupRef.current.visible = !hideForFirstPersonScope;
       playerGroupRef.current.position.set(ps.x, ps.y, ps.z);
       playerGroupRef.current.rotation.y = ps.yaw;
     }

@@ -12,7 +12,11 @@ import { InputManager, virtualTouchInput } from '../game/input/InputManager';
 import { getSupportGroundHeight } from '../game/player/PlayerCollision';
 import { stepPlayerMovement } from '../game/player/PlayerMovement';
 import type { PlayerSimulationState } from '../game/player/PlayerPhysics';
-import { WEAPON_CONFIGS } from '../game/weapons/WeaponConfig';
+import {
+  SNIPER_ZOOM_LEVELS,
+  WEAPON_CONFIGS,
+  getZoomSensitivityFactor,
+} from '../game/weapons/WeaponConfig';
 import { WeaponModel } from '../game/weapons/WeaponModel';
 import { useGameStore } from '../store/useGameStore';
 import { localAuthoritativePlayer, multiplayerClient } from './ColyseusClient';
@@ -148,27 +152,46 @@ export function MultiplayerPlayerController({
     if (canPlay) {
       const settings = store.settings;
       const invSign = settings.invertY ? -1 : 1;
+      const currentWep = WEAPON_CONFIGS[activeWeaponId];
+      const canAimCurrent = Boolean(currentWep && currentWep.sightType !== 'none');
+      const isAimingNow = canAimCurrent && input.aimHeld;
+      const isSniperScopedNow = Boolean(isAimingNow && currentWep?.scopeZoomLevels);
+
+      if (input.zoomCyclePressed && currentWep?.scopeZoomLevels) {
+        store.cycleSniperZoom(1);
+      }
 
       if (input.pointerDeltaX !== 0 || input.pointerDeltaY !== 0) {
-        ps.cameraYaw -=
-          input.pointerDeltaX * CAMERA_CONFIG.yawRateBase * settings.mouseSensitivity;
+        const zoomLevel =
+          isSniperScopedNow && currentWep?.scopeZoomLevels
+            ? SNIPER_ZOOM_LEVELS[
+                Math.max(0, Math.min(SNIPER_ZOOM_LEVELS.length - 1, store.sniperZoomIndex))
+              ]
+            : null;
+        const sensMul = isAimingNow && currentWep
+          ? settings.adsSensitivity *
+            currentWep.adsSensitivityScale *
+            getZoomSensitivityFactor(zoomLevel)
+          : settings.mouseSensitivity;
+        ps.cameraYaw -= input.pointerDeltaX * CAMERA_CONFIG.yawRateBase * sensMul;
         ps.cameraPitch = THREE.MathUtils.clamp(
           ps.cameraPitch +
-            input.pointerDeltaY *
-              CAMERA_CONFIG.pitchRateBase *
-              settings.mouseSensitivity *
-              invSign,
+            input.pointerDeltaY * CAMERA_CONFIG.pitchRateBase * sensMul * invSign,
           CAMERA_CONFIG.minPitch,
           CAMERA_CONFIG.maxPitch
         );
       }
 
       if (input.wheelDelta !== 0) {
-        ps.cameraDistance = THREE.MathUtils.clamp(
-          ps.cameraDistance + input.wheelDelta * CAMERA_CONFIG.zoomStep,
-          CAMERA_CONFIG.minDistance,
-          CAMERA_CONFIG.maxDistance
-        );
+        if (isSniperScopedNow) {
+          store.cycleSniperZoom(input.wheelDelta < 0 ? 1 : -1);
+        } else {
+          ps.cameraDistance = THREE.MathUtils.clamp(
+            ps.cameraDistance + input.wheelDelta * CAMERA_CONFIG.zoomStep,
+            CAMERA_CONFIG.minDistance,
+            CAMERA_CONFIG.maxDistance
+          );
+        }
       }
 
       // Reconcile smoothly with server-authoritative position
@@ -189,7 +212,14 @@ export function MultiplayerPlayerController({
               movementMode: 'CROUCH' as const,
             };
           })()
-        : stepPlayerMovement(ps, input, activeCharId, dt);
+        : stepPlayerMovement(
+            ps,
+            WEAPON_CONFIGS[activeWeaponId]?.sightType === 'none'
+              ? { ...input, aimHeld: false }
+              : input,
+            activeCharId,
+            dt
+          );
 
       if (auth) {
         const dx = auth.x - ps.x;
@@ -339,6 +369,14 @@ export function MultiplayerPlayerController({
     }
 
     if (groupRef.current) {
+      const hideScoped = Boolean(
+        ps.isAiming &&
+          WEAPON_CONFIGS[activeWeaponId]?.aimFirstPerson &&
+          isAlive &&
+          !store.paused &&
+          !store.inventoryOpen
+      );
+      groupRef.current.visible = !hideScoped;
       groupRef.current.position.set(ps.x, ps.y, ps.z);
       groupRef.current.rotation.y = ps.yaw;
     }

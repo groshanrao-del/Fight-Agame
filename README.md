@@ -109,4 +109,19 @@ Open **`http://localhost:5173`** (or **`http://127.0.0.1:5173`** if using a prox
   - Single authoritative `virtualTouchInput` path (removed duplicate synthetic `onFire`/`onReload` callbacks across `GameHUD`, `CampaignHUD`, and `MultiplayerHUD`).
   - Analog joystick with `0.14` dead zone, auto-sprint rim, Sprint Lock toggle, and secondary Left Fire button.
   - Ergonomic curved circular combat arc: `FIRE` (full-auto enabled across Solo, Campaign, and Multiplayer), `ADS`, `JMP`, `CRC`, `RLD`, `SWP` (cycle primary/secondary/melee), `HEAL`, `PICK`, and `GRN`.
-  - Customizable in **Settings**: Left/Right handedness, **Joystick Size**, **Touch Button Scale**, **Touch Control Opacity**, Joystick Sensitivity, Touch Camera Sensitivity, plus draggable `EDIT` mode (`localStorage` key `br-touch-layout-v2`).
+  - Customizable in **Settings**: Left/Right handedness, **Joystick Size**, **Touch Button Scale**, **Touch Control Opacity**, Joystick Sensitivity, Touch Camera Sensitivity, **Mobile ADS Mode** (`Hold to Aim` / `Tap to Toggle`), **ADS / Scope Sensitivity**, plus draggable `EDIT` mode (`localStorage` key `br-touch-layout-v2`).
+
+---
+
+## Scope & Aim Down Sight (ADS) System
+
+- **Per-Weapon Sight Profiles** (`src/game/weapons/WeaponConfig.ts` & `src/components/ScopeOverlay.tsx`):
+  - **Melee (`ION BLADE`)**: no scope, normal camera.
+  - **Pistol (`VEX-9`)**: crisp iron sights (`44°` FOV, zero dark mask).
+  - **Shotgun (`THUNDER-8`)**: wide iron sights with subtle spread brackets (`46°` FOV).
+  - **Assault Rifle (`APEX-R1`) & SMG (`VIPER-S4`)**: holographic red-dot optic (`36°` / `39°` FOV) with clear peripheral vision.
+  - **Sniper Rifle (`STRATOS-S9`)**: true **first-person optical view** (local body hidden while scoped to avoid clipping) with circular telescopic lens, mil-dot windage/drop stadia markings, and adjustable **`2×` (`26°`), `4×` (`15°`), `6×` (`10°`), `8×` (`7.5°`)** optical zoom.
+- **Controls**:
+  - **Desktop**: `RMB` hold to ADS, **`Z`** or **Mouse Wheel** while scoped in sniper to cycle `2× / 4× / 6× / 8×`, `LMB` fire directly along camera reticle ray.
+  - **Mobile / Tablet**: configurable **Hold** or **Toggle** ADS button plus a compact **`2×`/`4×`/`6×`/`8×`** zoom toggle button above ADS when Sniper Rifle is equipped (and clickable zoom pill on the scope rim).
+- **Multiplayer Sync & Accuracy**: `isAiming` and `animState: 'AIM'` synchronize at 20 Hz to Colyseus so remote players display aiming animations while the server keeps validating firing, ammo, fire rate, hits, and damage. Independent ADS sensitivity scales smoothly with zoom level; hip/ADS/move/airborne spread and weapon recoil remain active.

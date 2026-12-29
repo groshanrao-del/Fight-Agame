@@ -25,7 +25,7 @@ export type CombatEvent =
   | { type: 'ITEM_PICKED_UP'; label: string }
   | { type: 'HEAL_STARTED'; item: ConsumableType; duration: number }
   | { type: 'HEAL_CANCELLED'; item: ConsumableType }
-  | { type: 'CAMPAIGN_PLAYER_DAMAGE'; amount: number; sourceLabel: string; shake?: number; knockback?: [number, number] };
+  | { type: 'CAMPAIGN_PLAYER_DAMAGE'; amount: number; sourceLabel: string; sourcePos?: [number, number]; shake?: number; knockback?: [number, number] };
 
 export type CombatEventListener = (event: CombatEvent) => void;
 

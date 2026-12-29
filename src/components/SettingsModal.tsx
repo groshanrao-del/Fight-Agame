@@ -137,6 +137,21 @@ export function SettingsModal() {
 
               <label className="slider-row">
                 <div className="slider-row__head">
+                  <span>ADS / Scope Sensitivity</span>
+                  <span>{settings.adsSensitivity.toFixed(2)}×</span>
+                </div>
+                <input
+                  type="range"
+                  min={0.2}
+                  max={1.6}
+                  step={0.05}
+                  value={settings.adsSensitivity}
+                  onChange={(e) => updateSettings({ adsSensitivity: Number(e.target.value) })}
+                />
+              </label>
+
+              <label className="slider-row">
+                <div className="slider-row__head">
                   <span>Camera Distance</span>
                   <span>{settings.cameraDistance.toFixed(1)} m</span>
                 </div>
@@ -223,6 +238,19 @@ export function SettingsModal() {
                     onClick={() => updateSettings({ touchHandedness: hand })}
                   >
                     {hand === 'right' ? 'RIGHT-HANDED' : 'LEFT-HANDED'}
+                  </button>
+                ))}
+              </div>
+              <span className="modal-label" style={{ marginTop: 4 }}>Mobile ADS Mode</span>
+              <div className="segmented-control" style={{ marginBottom: 8 }}>
+                {(['hold', 'toggle'] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    className={`segmented-btn ${settings.mobileAdsMode === mode ? 'segmented-btn--active' : ''}`}
+                    onClick={() => updateSettings({ mobileAdsMode: mode })}
+                  >
+                    {mode === 'hold' ? 'HOLD TO AIM' : 'TAP TO TOGGLE'}
                   </button>
                 ))}
               </div>

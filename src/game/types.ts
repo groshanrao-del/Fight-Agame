@@ -22,6 +22,9 @@ export type RegionId =
 export type QualityLevel = 'low' | 'medium' | 'high' | 'ultra';
 
 export type TouchHandedness = 'right' | 'left';
+export type MobileAdsMode = 'hold' | 'toggle';
+export type SightType = 'none' | 'iron' | 'red-dot' | 'telescopic';
+export type SniperZoomLevel = 2 | 4 | 6 | 8;
 
 export type BindableAction =
   | 'moveForward'
@@ -164,6 +167,8 @@ export interface GameSettings {
   touchJoystickScale: number;
   touchButtonScale: number;
   touchButtonOpacity: number;
+  adsSensitivity: number;
+  mobileAdsMode: MobileAdsMode;
   keyBindings: Partial<Record<BindableAction, string>>;
 }
 
@@ -218,4 +223,22 @@ export interface NotificationItem {
   id: number;
   text: string;
   tone: 'info' | 'pickup' | 'combat' | 'heal' | 'warning';
+}
+
+export interface DamageIndicatorItem {
+  id: number;
+  amount: number;
+  hits: number;
+  armored: boolean;
+  critical: boolean;
+  side: 'left' | 'right';
+  createdAt: number;
+  expiresAt: number;
+}
+
+export interface DamageArcItem {
+  bucket: number; // 0..7 compass sector (45 deg steps around camera forward = 0)
+  angleDeg: number; // 0 = ahead/top, 90 = right, 180 = behind/bottom, -90 = left
+  intensity: number; // 0..1
+  expiresAt: number;
 }

@@ -13,6 +13,7 @@ import type {
   SyncedVehicle,
 } from './NetworkTypes';
 import { ANON_TOKEN_KEY } from '../store/useSessionStore';
+import { useGameStore } from '../store/useGameStore';
 import {
   IS_MULTIPLAYER_UNCONFIGURED,
   MULTIPLAYER_HTTP_URL,
@@ -303,6 +304,26 @@ class MultiplayerService {
           Boolean(event.critical),
           Boolean(event.eliminated)
         );
+        if (event.hitPlayerId === room.sessionId) {
+          let sourceAngleDeg: number | null = null;
+          if (localAuthoritativePlayer) {
+            const dx = origin.x - localAuthoritativePlayer.x;
+            const dz = origin.z - localAuthoritativePlayer.z;
+            if (dx * dx + dz * dz > 0.04) {
+              const yaw = localAuthoritativePlayer.yaw;
+              const fwdX = -Math.sin(yaw);
+              const fwdZ = -Math.cos(yaw);
+              const rightX = Math.cos(yaw);
+              const rightZ = -Math.sin(yaw);
+              sourceAngleDeg =
+                Math.atan2(dx * rightX + dz * rightZ, dx * fwdX + dz * fwdZ) * (180 / Math.PI);
+            }
+          }
+          useGameStore.getState().pushDamageIndicator(event.damage, {
+            critical: Boolean(event.critical || event.damage >= 22),
+            sourceAngleDeg,
+          });
+        }
         if (event.shooterId === room.sessionId) {
           soundFx.playHit(Boolean(event.critical));
           useMultiplayerStore
